@@ -1,0 +1,4 @@
+openai>=2,<3
+pandas>=2.2,<3
+numpy>=1.26,<3
+faiss-cpu>=1.11,<2
