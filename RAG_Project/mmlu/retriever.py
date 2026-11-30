@@ -3,9 +3,10 @@
 import json
 import runpy
 from collections import defaultdict
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Protocol, cast
 
 from mmlu.data_loader import PROJECT_DIR
 
@@ -19,6 +20,12 @@ Candidate = tuple[str, float]
 EmbedQuery = Callable[[str], list[float]]
 
 
+class BM25Search(Protocol):
+    def __call__(
+        self, query: str, index: dict[str, object], *, k: int
+    ) -> Iterable[Candidate]: ...
+
+
 @dataclass(frozen=True)
 class Passage:
     rank: int
@@ -29,7 +36,7 @@ class Passage:
     score: float
 
 
-def _read_json(path: Path) -> dict:
+def _read_json(path: Path) -> dict[str, object]:
     with path.open(encoding="utf-8-sig") as source:
         data = json.load(source)
     if not isinstance(data, dict):
@@ -103,11 +110,11 @@ class WikiRetriever:
         self._chunks = _read_chunks(chunks_path)
         if _needs_bm25(methods):
             self._bm25_index = _read_json(bm25_path)
-            self._check_chunk_ids(self._bm25_index.get("chunk_ids"), bm25_path)
+            self._validated_chunk_ids(self._bm25_index.get("chunk_ids"), bm25_path)
             search_bm25 = runpy.run_path(str(builder_path)).get("search_bm25")
             if not callable(search_bm25):
                 raise ValueError(f"{builder_path}: Missing search_bm25(query, index, k=...).")
-            self._search_bm25 = search_bm25
+            self._search_bm25 = cast(BM25Search, search_bm25)
 
         if _needs_faiss(methods):
             import faiss
@@ -116,15 +123,14 @@ class WikiRetriever:
             row_ids = metadata.get("row_to_chunk_id")
             if isinstance(row_ids, dict):
                 row_ids = [row_ids.get(str(row)) for row in range(len(row_ids))]
-            self._check_chunk_ids(row_ids, metadata_path)
-            self._row_ids = row_ids
+            self._row_ids = self._validated_chunk_ids(row_ids, metadata_path)
             self._faiss_index = faiss.read_index(str(faiss_path))
             if self._faiss_index.ntotal != len(self._row_ids):
                 raise ValueError("FAISS vector count does not match row_to_chunk_id.")
             if self._faiss_index.metric_type != faiss.METRIC_INNER_PRODUCT:
                 raise ValueError("The team's FAISS index must use inner-product similarity.")
 
-    def _check_chunk_ids(self, ids: object, path: Path) -> None:
+    def _validated_chunk_ids(self, ids: object, path: Path) -> list[str]:
         if (
             not isinstance(ids, list)
             or any(not isinstance(chunk_id, str) for chunk_id in ids)
@@ -132,6 +138,7 @@ class WikiRetriever:
             or set(ids) != set(self._chunks)
         ):
             raise ValueError(f"{path}: Expected one indexed entry for each chunk_id in chunks.jsonl.")
+        return cast(list[str], ids)
 
     def _vector_candidates(self, query: str, embed_query: EmbedQuery, count: int) -> list[Candidate]:
         import numpy as np
@@ -163,7 +170,7 @@ class WikiRetriever:
         if k < 1:
             raise ValueError("k must be positive.")
         count = max(k, FUSION_CANDIDATES) if "hybrid" in methods else k
-        rankings = {}
+        rankings: dict[str, list[Candidate]] = {}
         if _needs_bm25(methods):
             rankings["bm25"] = [
                 (chunk_id, float(score))

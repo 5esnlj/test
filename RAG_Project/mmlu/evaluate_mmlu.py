@@ -65,8 +65,11 @@ def run_trials(
     search_methods = [method for method in methods if method != LLM_ONLY]
     retriever = WikiRetriever(index_dir, search_methods) if search_methods else None
     uses_vectors = "faiss" in search_methods or "hybrid" in search_methods
-    client = SolarClient() if uses_vectors or not retrieval_only else None
-    embed_query = client.embed_query if uses_vectors else None
+    answer_client = None if retrieval_only else SolarClient()
+    embed_query = None
+    if uses_vectors:
+        embedding_client = answer_client if answer_client is not None else SolarClient()
+        embed_query = embedding_client.embed_query
 
     trials: dict[tuple[str, str], list[Trial]] = {}
     if LLM_ONLY in methods:
@@ -79,8 +82,8 @@ def run_trials(
         question = sample.question
         question_id = question.question_id
         try:
-            if LLM_ONLY in methods:
-                answer = generate_answer(client, question)
+            if LLM_ONLY in methods and answer_client is not None:
+                answer = generate_answer(answer_client, question)
                 trials[LLM_ONLY, "none"].append(
                     Trial(question_id, LLM_ONLY, "none", None, (), answer, sample.answer)
                 )
@@ -90,7 +93,10 @@ def run_trials(
                 query = build_query(question, mode)
                 passages_by_method = retriever.search(query, search_methods, embed_query=embed_query)
                 for method, passages in passages_by_method.items():
-                    answer = None if retrieval_only else generate_answer(client, question, passages)
+                    answer = (
+                        generate_answer(answer_client, question, passages)
+                        if answer_client is not None else None
+                    )
                     trials[method, mode].append(
                         Trial(question_id, method, mode, query, passages, answer, sample.answer)
                     )
@@ -100,14 +106,13 @@ def run_trials(
 
 
 def write_responses(path: Path, trials: Sequence[Trial]) -> None:
-    write_csv(
-        path,
-        ("question_id", "responses"),
-        (
-            {"question_id": trial.question_id, "responses": trial.generated.response}
-            for trial in trials
-        ),
-    )
+    rows = []
+    for trial in trials:
+        generated = trial.generated
+        if generated is None:
+            raise ValueError(f"{trial.question_id}: No generated answer to write.")
+        rows.append({"question_id": trial.question_id, "responses": generated.response})
+    write_csv(path, ("question_id", "responses"), rows)
 
 
 def write_results(
