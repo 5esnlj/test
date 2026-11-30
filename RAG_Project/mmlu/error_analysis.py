@@ -39,7 +39,9 @@ def find_errors(logs: list[dict]) -> list[dict]:
                 "retrieved_chunk_ids": " | ".join(
                     passage["chunk_id"] for passage in log["passages"]
                 ),
-                "review_category": "invalid_answer_tag" if log["prediction"] is None else "",
+                "review_category": log.get("answer_format_error") or (
+                    "invalid_answer_tag" if log["prediction"] is None else ""
+                ),
                 "notes": "",
             }
         )

@@ -43,6 +43,7 @@ class Trial:
             "query": self.query,
             "passages": [asdict(passage) for passage in self.passages],
             "raw_response": self.generated.raw_response if self.generated is not None else None,
+            "answer_format_error": self.generated.format_error if self.generated is not None else None,
             "prediction": prediction,
             "answer": self.expected if graded else None,
             "is_correct": prediction == self.expected if graded else None,
