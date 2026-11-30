@@ -4,7 +4,9 @@
 
 ## VS Code에서 시작하기
 
-저장소를 클론하고 VS Code에서 `RAG_Project` 폴더를 엽니다. Python 3.12로 가상환경을 만듭니다.
+저장소를 클론하고 VS Code에서 `RAG_Project` 폴더를 엽니다. 아래 명령은 터미널의 현재 위치가 `RAG_Project`일 때 실행합니다. 터미널이 저장소 루트에서 열렸다면 먼저 `cd RAG_Project`로 이동합니다.
+
+Python 3.12로 가상환경을 만듭니다.
 
 ```sh
 python -m venv .venv

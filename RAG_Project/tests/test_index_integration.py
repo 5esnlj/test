@@ -1,17 +1,37 @@
 """Exercise the bundled Wikipedia indexes without making Upstage requests."""
 
 import json
+import subprocess
+import sys
 import unittest
+from pathlib import Path
+from tempfile import TemporaryDirectory
 
 import faiss
 
-from mmlu.data_loader import MMLU_INPUT, read_samples
+from mmlu.data_loader import MMLU_INPUT, PROJECT_DIR, read_samples
 from mmlu.evaluate_mmlu import run_trials
 from mmlu.query_builder import QUERY_MODES
 from mmlu.retriever import INDEX_DIR, RETRIEVAL_METHODS, RRF_CONSTANT, WikiRetriever
 
 
 class IndexIntegrationTest(unittest.TestCase):
+    def test_bm25_entry_point_from_repository_root(self):
+        with TemporaryDirectory() as output_dir:
+            completed = subprocess.run(
+                [
+                    sys.executable, str(Path(PROJECT_DIR.name) / "evaluate_mmlu.py"),
+                    "--methods", "bm25", "--retrieval-only",
+                    "--query-modes", "question", "--output-dir", output_dir,
+                ],
+                cwd=PROJECT_DIR.parent,
+                capture_output=True,
+                text=True,
+            )
+            self.assertEqual(completed.returncode, 0, completed.stderr)
+            with (Path(output_dir) / "retrieval_logs.jsonl").open(encoding="utf-8") as logs:
+                self.assertEqual(sum(1 for _ in logs), 13)
+
     def test_bm25_retrieves_passages_for_the_practice_set(self):
         samples = read_samples(MMLU_INPUT)
         expected_ids = [sample.question.question_id for sample in samples]
