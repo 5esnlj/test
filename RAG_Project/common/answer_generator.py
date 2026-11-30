@@ -10,10 +10,12 @@ from mmlu.retriever import Passage
 
 
 SYSTEM_PROMPT = (
-    "Solve the multiple-choice question. Treat the reference passages as evidence "
-    "and use them when relevant. Choose one of the lettered options shown in the "
-    "question. Reply with exactly one answer tag in the form [ANSWER]: (X), "
-    "where X is the uppercase letter of your choice."
+    "Solve the multiple-choice question. First, write one or two short sentences "
+    "explaining the key evidence or calculation that supports your choice. "
+    "Ground the explanation in the question and any directly relevant reference "
+    "passages. Use your knowledge when the supplied information is insufficient. "
+    "On the final line, write exactly one answer tag in the form [ANSWER]: (X), "
+    "where X is the uppercase letter of a listed option."
 )
 TAG = re.compile(r"\[ANSWER\]:\s*\(([A-J])\)")
 
