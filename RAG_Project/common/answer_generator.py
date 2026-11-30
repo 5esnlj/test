@@ -10,18 +10,28 @@ from mmlu.retriever import Passage
 
 
 SYSTEM_PROMPT = (
-    "Solve the multiple-choice question. Treat the reference passages as evidence "
-    "and use them when relevant. Choose one of the lettered options shown in the "
-    "question. Reply with exactly one answer tag in the form [ANSWER]: (X), "
-    "where X is the uppercase letter of your choice."
+    "Solve the multiple-choice question. First, write one short sentence giving "
+    "the decisive evidence or calculation for your choice. "
+    "Ground the explanation in the question and any directly relevant reference "
+    "passages. Use your knowledge when the supplied information is insufficient. "
+    "Then write the answer tag on a line by itself, even for a calculation question. "
+    "Use exactly one tag in the form [ANSWER]: (X), where X is the uppercase letter "
+    "of a listed option. End the response immediately after that line."
 )
 TAG = re.compile(r"\[ANSWER\]:\s*\(([A-J])\)")
+BARE_TAG = re.compile(r"\[ANSWER\]:[ \t]*([A-J])")
 
 
 @dataclass(frozen=True)
 class GeneratedAnswer:
     raw_response: str
     choice: str | None
+
+    @property
+    def format_error(self) -> str | None:
+        if self.choice is not None:
+            return None
+        return "invalid_answer_tag" if "[ANSWER]" in self.raw_response else "missing_answer_tag"
 
     @property
     def response(self) -> str:
@@ -41,8 +51,10 @@ def generate_answer(
         f"{question.original_prompt}\n\nReference passages\n{evidence or '(none)'}"
     )
     raw_response = client.complete(SYSTEM_PROMPT, user_prompt)
-    matches = TAG.findall(raw_response)
     choice = None
-    if raw_response.count("[ANSWER]") == 1 and len(matches) == 1 and matches[0] in question.labels:
-        choice = matches[0]
+    if raw_response.count("[ANSWER]") == 1:
+        final_line = raw_response.rstrip().rpartition("\n")[2].strip()
+        match = TAG.search(raw_response) or BARE_TAG.fullmatch(final_line)
+        if match and match[1] in question.labels:
+            choice = match[1]
     return GeneratedAnswer(raw_response, choice)
