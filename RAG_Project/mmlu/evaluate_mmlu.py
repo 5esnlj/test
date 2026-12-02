@@ -4,6 +4,7 @@ import argparse
 import json
 from collections.abc import Sequence
 from dataclasses import asdict, dataclass
+from functools import lru_cache
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
@@ -11,8 +12,17 @@ from common.answer_generator import GeneratedAnswer, generate_answer
 from common.solar_client import SolarClient
 from mmlu.data_loader import MMLU_INPUT, PROJECT_DIR, Sample, read_samples, write_csv
 from mmlu.error_analysis import ERROR_FIELDS, find_errors
-from mmlu.query_builder import QUERY_MODES, build_query
-from mmlu.retriever import INDEX_DIR, RETRIEVAL_METHODS, Passage, WikiRetriever
+from mmlu.query_builder import (
+    ALL_QUERY_MODES,
+    KEYPHRASE_MODES,
+    QUERY_MODES,
+    SOLAR_QUERY_MODES,
+    QueryPlan,
+    build_query,
+    build_search_query,
+    extract_keyphrases,
+)
+from mmlu.retriever import INDEX_DIR, RETRIEVAL_METHODS, CandidateRanking, Passage, WikiRetriever
 
 
 LLM_ONLY = "llm-only"
@@ -32,11 +42,13 @@ class Trial:
     passages: Sequence[Passage]
     generated: GeneratedAnswer | None
     expected: str | None
+    query_plan: QueryPlan | None = None
+    candidate_rankings: tuple[CandidateRanking, ...] = ()
 
     def log(self) -> dict:
         graded = self.generated is not None and self.expected is not None
         prediction = self.generated.choice if self.generated is not None else None
-        return {
+        log = {
             "question_id": self.question_id,
             "method": self.method,
             "query_mode": self.query_mode,
@@ -48,6 +60,24 @@ class Trial:
             "answer": self.expected if graded else None,
             "is_correct": prediction == self.expected if graded else None,
         }
+        if self.query_plan is not None:
+            log.update(
+                search_queries=self.query_plan.texts,
+                keyphrases=self.query_plan.keyphrases,
+                query_fallback_reason=self.query_plan.fallback_reason,
+                candidate_rankings=[
+                    {
+                        "method": ranking.method,
+                        "query": ranking.query,
+                        "candidates": [
+                            {"rank": rank, "chunk_id": chunk_id, "score": score}
+                            for rank, (chunk_id, score) in enumerate(ranking.candidates, start=1)
+                        ],
+                    }
+                    for ranking in self.candidate_rankings
+                ],
+            )
+        return log
 
 
 def run_trials(
@@ -66,11 +96,13 @@ def run_trials(
     search_methods = [method for method in methods if method != LLM_ONLY]
     retriever = WikiRetriever(index_dir, search_methods) if search_methods else None
     uses_vectors = "faiss" in search_methods or "hybrid" in search_methods
-    answer_client = None if retrieval_only else SolarClient()
-    embed_query = None
-    if uses_vectors:
-        embedding_client = answer_client if answer_client is not None else SolarClient()
-        embed_query = embedding_client.embed_query
+    uses_solar_queries = retriever is not None and any(mode in SOLAR_QUERY_MODES for mode in modes)
+    uses_keyphrases = retriever is not None and any(mode in KEYPHRASE_MODES for mode in modes)
+    term_idf = retriever.term_idf() if retriever is not None and uses_keyphrases else {}
+    client = SolarClient() if not retrieval_only or uses_vectors or uses_solar_queries else None
+    answer_client = client if not retrieval_only else None
+    complete_query = client.complete if client is not None and uses_solar_queries else None
+    embed_query = lru_cache(maxsize=128)(client.embed_query) if client is not None and uses_vectors else None
 
     trials: dict[tuple[str, str], list[Trial]] = {}
     if LLM_ONLY in methods:
@@ -90,16 +122,20 @@ def run_trials(
                 )
             if retriever is None:
                 continue
+            keyphrases = extract_keyphrases(build_query(question, "question"), term_idf) if uses_keyphrases else ()
             for mode in modes:
-                query = build_query(question, mode)
-                passages_by_method = retriever.search(query, search_methods, embed_query=embed_query)
-                for method, passages in passages_by_method.items():
+                plan = build_search_query(question, mode, keyphrases=keyphrases, complete=complete_query)
+                results = retriever.search_plan(plan, search_methods, embed_query=embed_query)
+                for method, result in results.items():
                     answer = (
-                        generate_answer(answer_client, question, passages)
+                        generate_answer(answer_client, question, result.passages)
                         if answer_client is not None else None
                     )
                     trials[method, mode].append(
-                        Trial(question_id, method, mode, query, passages, answer, sample.answer)
+                        Trial(
+                            question_id, method, mode, "\n".join(plan.texts), result.passages,
+                            answer, sample.answer, plan, result.rankings,
+                        )
                     )
         except (RuntimeError, ValueError) as error:
             raise RuntimeError(f"{question_id}: {error}") from None
@@ -167,7 +203,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--input", type=Path, default=MMLU_INPUT)
     parser.add_argument("--methods", choices=METHODS, nargs="+", default=[LLM_ONLY])
-    parser.add_argument("--query-modes", choices=QUERY_MODES, nargs="+", default=QUERY_MODES)
+    parser.add_argument("--query-modes", choices=ALL_QUERY_MODES, nargs="+", default=QUERY_MODES)
     parser.add_argument("--index-dir", type=Path, default=INDEX_DIR)
     parser.add_argument("--output-dir", type=Path)
     parser.add_argument("--retrieval-only", action="store_true")
