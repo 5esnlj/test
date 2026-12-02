@@ -2,6 +2,7 @@
 
 import argparse
 from collections import Counter, defaultdict
+from collections.abc import Mapping
 import hashlib
 import json
 import math
@@ -80,19 +81,21 @@ def build_bm25(chunks):
     }
 
 
-def search_bm25(query, index, k=10):
+def search_bm25(query, index, k=10, *, term_weights: Mapping[str, float] | None = None):
     """Return (chunk_id, score) pairs in descending score order."""
     if k < 1:
         raise ValueError("k must be positive")
     scores = defaultdict(float)
     n = len(index["chunk_ids"])
     k1, b = index["k1"], index["b"]
+    weights = term_weights or {}
     for term in sorted(set(tokenize(query))):
         posting = index["postings"].get(term, [])
         idf = math.log1p((n - len(posting) + 0.5) / (len(posting) + 0.5))
+        weight = weights.get(term, 1.0)
         for row, tf in posting:
             norm = 1 - b + b * index["lengths"][row] / index["avg_length"]
-            scores[row] += idf * tf * (k1 + 1) / (tf + k1 * norm)
+            scores[row] += weight * (idf * tf * (k1 + 1) / (tf + k1 * norm))
     rows = sorted(scores, key=lambda row: (-scores[row], row))[:k]
     return [(index["chunk_ids"][row], scores[row]) for row in rows]
 

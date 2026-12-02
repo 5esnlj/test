@@ -1,14 +1,17 @@
 """Search the team's shared chunk corpus with BM25, FAISS, or RRF."""
 
 import json
+import math
 import runpy
-from collections import defaultdict
-from collections.abc import Callable, Iterable, Sequence
+from collections import Counter, defaultdict
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Protocol, cast
 
 from mmlu.data_loader import PROJECT_DIR
+from mmlu.query_builder import QueryPlan, content_tokens
+from wiki_index.build_indexes import search_text, tokenize
 
 
 INDEX_DIR = PROJECT_DIR / "wiki_index" / "full_build"
@@ -16,13 +19,17 @@ RETRIEVAL_METHODS = ("bm25", "faiss", "hybrid")
 TOP_K = 3
 FUSION_CANDIDATES = 10
 RRF_CONSTANT = 60
+BM25_KEYTERM_WEIGHT = 2.0
+FAISS_QUESTION_WEIGHT = 0.7
+FAISS_KEYPHRASE_WEIGHT = 0.3
 Candidate = tuple[str, float]
 EmbedQuery = Callable[[str], list[float]]
 
 
 class BM25Search(Protocol):
     def __call__(
-        self, query: str, index: dict[str, object], *, k: int
+        self, query: str, index: dict[str, object], *, k: int,
+        term_weights: Mapping[str, float] | None = None,
     ) -> Iterable[Candidate]: ...
 
 
@@ -34,6 +41,19 @@ class Passage:
     title: str
     url: str
     score: float
+
+
+@dataclass(frozen=True)
+class CandidateRanking:
+    method: str
+    query: str
+    candidates: Sequence[Candidate]
+
+
+@dataclass(frozen=True)
+class SearchResult:
+    passages: list[Passage]
+    rankings: tuple[CandidateRanking, ...]
 
 
 def _read_json(path: Path) -> dict[str, object]:
@@ -140,16 +160,45 @@ class WikiRetriever:
             raise ValueError(f"{path}: Expected one indexed entry for each chunk_id in chunks.jsonl.")
         return cast(list[str], ids)
 
-    def _vector_candidates(self, query: str, embed_query: EmbedQuery, count: int) -> list[Candidate]:
+    def term_idf(self) -> dict[str, float]:
+        """Use the same corpus and tokenization as the BM25 index."""
+        frequencies: Counter[str] = Counter()
+        for chunk in self._chunks.values():
+            frequencies.update(set(tokenize(search_text(chunk))))
+        total = len(self._chunks)
+        return {
+            term: math.log1p((total - frequency + 0.5) / (frequency + 0.5))
+            for term, frequency in frequencies.items()
+        }
+
+    def _keyword_candidates(
+        self, query: str, count: int, weights: Mapping[str, float]
+    ) -> list[Candidate]:
+        if weights:
+            matches = self._search_bm25(query, self._bm25_index, k=count, term_weights=weights)
+        else:
+            matches = self._search_bm25(query, self._bm25_index, k=count)
+        return [(chunk_id, float(score)) for chunk_id, score in matches]
+
+    def _vector_candidates(
+        self, query: str, embed_query: EmbedQuery, count: int, *, focus: str | None = None
+    ) -> list[Candidate]:
         import numpy as np
 
-        vector = np.asarray(embed_query(query), dtype=np.float32)
-        if vector.shape != (self._faiss_index.d,):
-            raise ValueError(f"Expected a query embedding with {self._faiss_index.d} dimensions.")
-        norm = np.linalg.norm(vector)
-        if not np.isfinite(norm) or norm <= 0:
-            raise ValueError("Expected a nonzero, finite query embedding.")
-        query_vector = np.ascontiguousarray((vector / norm).reshape(1, -1))
+        def normalized_embedding(text: str) -> np.ndarray:
+            vector = np.asarray(embed_query(text), dtype=np.float32)
+            if vector.shape != (self._faiss_index.d,):
+                raise ValueError(f"Expected a query embedding with {self._faiss_index.d} dimensions.")
+            norm = np.linalg.norm(vector)
+            if not np.isfinite(norm) or norm <= 0:
+                raise ValueError("Expected a nonzero, finite query embedding.")
+            return vector / norm
+
+        vector = normalized_embedding(query)
+        if focus is not None:
+            vector = FAISS_QUESTION_WEIGHT * vector + FAISS_KEYPHRASE_WEIGHT * normalized_embedding(focus)
+            vector /= np.linalg.norm(vector)
+        query_vector = np.ascontiguousarray(vector.reshape(1, -1))
         scores, rows = self._faiss_index.search(query_vector, count)
         return [
             (self._row_ids[row], float(score))
@@ -165,31 +214,54 @@ class WikiRetriever:
         k: int = TOP_K,
         embed_query: EmbedQuery | None = None,
     ) -> dict[str, list[Passage]]:
+        results = self.search_plan(QueryPlan((query,)), methods, k=k, embed_query=embed_query)
+        return {method: result.passages for method, result in results.items()}
+
+    def search_plan(
+        self,
+        plan: QueryPlan,
+        methods: Sequence[str],
+        *,
+        k: int = TOP_K,
+        embed_query: EmbedQuery | None = None,
+    ) -> dict[str, SearchResult]:
         if not methods or not set(methods).issubset(self._methods):
             raise ValueError("Each search method must be loaded before searching.")
         if k < 1:
             raise ValueError("k must be positive.")
-        count = max(k, FUSION_CANDIDATES) if "hybrid" in methods else k
-        rankings: dict[str, list[Candidate]] = {}
+        if not plan.texts:
+            raise ValueError("A search plan must include at least one query.")
+        uses_fusion = "hybrid" in methods or len(plan.texts) > 1
+        count = max(k, FUSION_CANDIDATES) if uses_fusion else k
+        focus = " ".join(plan.keyphrases) if plan.weighted else None
+        rankings: dict[str, tuple[CandidateRanking, ...]] = {}
         if _needs_bm25(methods):
-            rankings["bm25"] = [
-                (chunk_id, float(score))
-                for chunk_id, score in self._search_bm25(query, self._bm25_index, k=count)
-            ]
+            weights = {term: BM25_KEYTERM_WEIGHT for term in content_tokens(focus)} if focus else {}
+            rankings["bm25"] = tuple(
+                CandidateRanking("bm25", query, self._keyword_candidates(query, count, weights))
+                for query in plan.texts
+            )
         if _needs_faiss(methods):
             if embed_query is None:
                 raise ValueError("FAISS requires an Upstage query embedding.")
-            rankings["faiss"] = self._vector_candidates(query, embed_query, count)
-        if "hybrid" in methods:
-            rankings["hybrid"] = _rrf((rankings["bm25"], rankings["faiss"]))
+            rankings["faiss"] = tuple(
+                CandidateRanking("faiss", query, self._vector_candidates(query, embed_query, count, focus=focus))
+                for query in plan.texts
+            )
 
-        return {
-            method: [
+        results = {}
+        for method in methods:
+            source_rankings = rankings["bm25"] + rankings["faiss"] if method == "hybrid" else rankings[method]
+            candidates = (
+                source_rankings[0].candidates if len(source_rankings) == 1
+                else _rrf([ranking.candidates for ranking in source_rankings])
+            )
+            passages = [
                 self._passage(rank, chunk_id, score)
-                for rank, (chunk_id, score) in enumerate(rankings[method][:k], start=1)
+                for rank, (chunk_id, score) in enumerate(candidates[:k], start=1)
             ]
-            for method in methods
-        }
+            results[method] = SearchResult(passages, source_rankings)
+        return results
 
     def _passage(self, rank: int, chunk_id: str, score: float) -> Passage:
         chunk = self._chunks[chunk_id]

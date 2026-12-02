@@ -67,6 +67,27 @@ python -m mmlu.evaluate_mmlu --methods llm-only bm25 faiss hybrid
 
 답변 생성에는 과제 지정 모델 `solar-mini4-260922`를 사용하고 조건별 문항당 한 번 호출합니다. 원래 문제와 전체 선택지를 각 조건에 전달하며, 정답 열은 채점에 사용합니다.
 
+## 검색어 전략 18개 조건 비교
+
+아래 명령은 BM25, FAISS, 하이브리드 각각에 기준 검색어 `question`과 새 검색어 전략 5개를 적용합니다. 기본 입력은 연습 13문항입니다. 같은 실험을 26~50번 문항으로 실행할 때는 `--input data/mmlu_testset_26_50.csv`와 해당 실험의 출력 경로를 지정합니다.
+
+```sh
+python -m mmlu.evaluate_mmlu --methods bm25 faiss hybrid --query-modes question weighted keywords rewrite expand decompose --output-dir results/query_comparison
+```
+
+| 모드 | 검색어 구성 |
+| --- | --- |
+| `question` | 질문 본문 전체 |
+| `weighted` | 질문 전체를 쓰고 BM25 핵심 토큰의 점수에 2를 곱하거나 FAISS 질문과 핵심 구절 벡터를 0.7 대 0.3으로 결합 |
+| `keywords` | 질문에서 추출한 고유명사·핵심 구절 최대 6개 |
+| `rewrite` | Solar가 재작성한 짧은 검색 문장 |
+| `expand` | 질문 전체에 Solar가 제안한 관련 표현 최대 3개 추가 |
+| `decompose` | Solar가 만든 하위 검색어 2~3개를 개별 검색하고 후보의 순위를 RRF로 결합 |
+
+`rewrite`, `expand`, `decompose`의 Solar 호출은 문항·모드당 한 번이며, 세 검색 방식이 같은 검색어를 사용합니다. 검색만 비교하려면 명령에 `--retrieval-only`를 붙이고 별도의 출력 경로를 지정합니다. 이때도 검색어 생성과 FAISS 임베딩에는 `UPSTAGE_API_KEY`가 필요합니다.
+
+채점 실행에서는 `experiment_results.csv`에 정확도 18행, `responses_*.csv`에 조건별 응답 18개 파일, `error_analysis.csv`에 조건별 오답이 저장됩니다. `retrieval_logs.jsonl`에는 실제 검색어, 후보 순위, 최종 상위 구절, 원문 검색으로 돌아간 사유가 기록됩니다.
+
 ## 위키 자료 균형 확장
 
 위키 자료와 인덱스는 다음 위치에서 관리한다.
