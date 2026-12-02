@@ -29,7 +29,7 @@ python -m mmlu.data_loader
 python -m mmlu.query_builder
 ```
 
-Solar를 쓰려면 `common/solar_client.py`의 `UPSTAGE_API_KEY`에 본인의 키를 붙여 넣습니다. 제출하거나 저장소에 올릴 때는 키를 예시 문구 `YOUR_UPSTAGE_API_KEY`로 바꿉니다.
+Solar와 Upstage 임베딩을 사용하려면 실행할 터미널에 `UPSTAGE_API_KEY` 환경변수를 설정한다.
 
 인덱스가 없어도 같은 13문항으로 Solar Mini 4 단독 정확도와 오답을 계산할 수 있습니다.
 
@@ -66,6 +66,42 @@ python -m mmlu.evaluate_mmlu --methods llm-only bm25 faiss hybrid
 `--retrieval-only`는 검색 로그만 `results/retrieval/`에 저장합니다. BM25만 선택하면 API 키 없이 실행할 수 있고, FAISS와 하이브리드는 질문 임베딩을 위해 키가 필요합니다. `--query-modes question` 또는 `--query-modes full`을 지정해 한 가지 검색어 구성만 실행할 수 있습니다. 기본값은 두 가지 모두입니다.
 
 답변 생성에는 과제 지정 모델 `solar-mini4-260922`를 사용하고 조건별 문항당 한 번 호출합니다. 원래 문제와 전체 선택지를 각 조건에 전달하며, 정답 열은 채점에 사용합니다.
+
+## 위키 자료 균형 확장
+
+위키 자료와 인덱스는 다음 위치에서 관리한다.
+
+| 경로 | 역할 |
+| --- | --- |
+| `data/wiki/topics.json` | 법학·심리학·경영학·철학·역사의 하위 주제 5개씩과 문서 후보 목록 |
+| `data/wiki/seed/` | 기존 문서 39편의 본문, 출처 목록, 실제 API 응답 원본 |
+| `data/wiki/balanced/` | 확장 수집 결과. 문서 JSONL, 하위 주제별 수집량이 들어 있는 출처 목록, API 응답 원본 |
+| `wiki_index/full_build/` | 기존 39편의 기준 인덱스 |
+| `wiki_index/balanced_bm25/` | Upstage 키 없이 만드는 확장 BM25 인덱스 |
+| `results/retrieval_balanced_bm25/` | 확장 BM25로 실행한 검색 로그 |
+| `wiki_index/balanced_build/` | 확장 문서로 새로 생성하는 BM25·FAISS 인덱스 |
+
+`collect_wiki.py`는 현재 문서가 가장 적은 분야와 하위 주제부터 요청한다. 하위 주제당 기본 목표는 4편이다. 이미 4편을 넘긴 하위 주제의 기존 원본도 유지하므로 최종 총량은 100편을 넘을 수 있다. 위키 요청이 제한되면 받은 자료를 보존하고 중단한다. 같은 명령을 다시 실행하면 이어서 수집한다.
+
+```sh
+# 네트워크 없이 기존 문서를 분류하고 수집 폴더를 만든다.
+python collect_wiki.py --max-new 0
+
+# 위키에 실제 요청한다. 연락처는 본인 이메일이나 프로젝트 URL로 바꾼다.
+python collect_wiki.py --user-agent 'EwhaNLP-Wiki/1.0 (contact: YOUR_CONTACT)' --max-new 10
+
+# Upstage 키 없이 BM25만 생성하고 검색한다.
+python wiki_index/build_indexes.py --input data/wiki/balanced/wiki_documents.jsonl --output-dir wiki_index/balanced_bm25 --bm25-only
+python -m mmlu.evaluate_mmlu --methods bm25 --index-dir wiki_index/balanced_bm25 --retrieval-only --output-dir results/retrieval_balanced_bm25
+
+# UPSTAGE_API_KEY를 환경변수로 설정한 상태에서 두 인덱스를 생성한다.
+python wiki_index/build_indexes.py --input data/wiki/balanced/wiki_documents.jsonl --output-dir wiki_index/balanced_build
+
+# 확장 인덱스로 검색 결과를 확인한다.
+python -m mmlu.evaluate_mmlu --methods bm25 --index-dir wiki_index/balanced_build --retrieval-only
+```
+
+`--max-new`는 한 번 실행에서 추가할 문서 수다. `data/wiki/balanced/sources.json`의 `coverage`에서 분야별·하위 주제별 분포를 확인한다. 빌드 경로에는 새 폴더나 빈 폴더를 사용한다. 기존 인덱스와 비교할 때는 검색 방식과 프롬프트를 고정하고 `--index-dir`로 인덱스만 바꾼다.
 
 ## 인덱스 연결 테스트
 

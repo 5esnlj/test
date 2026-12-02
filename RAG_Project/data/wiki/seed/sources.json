@@ -1,0 +1,682 @@
+{
+  "endpoint": "https://en.wikipedia.org/w/api.php",
+  "sources": [
+    {
+      "page_id": 2560,
+      "revision_id": 1384216699,
+      "title": "Administrative law",
+      "domain": "Law",
+      "url": "https://en.wikipedia.org/wiki/Administrative_law",
+      "retrieved_at": "2026-11-29",
+      "raw_file": "raw/2560.json"
+    },
+    {
+      "page_id": 1048798,
+      "revision_id": 1386448109,
+      "title": "Civil law (legal system)",
+      "domain": "Law",
+      "url": "https://en.wikipedia.org/wiki/Civil_law_(legal_system)",
+      "retrieved_at": "2026-11-29",
+      "raw_file": "raw/1048798.json"
+    },
+    {
+      "page_id": 5254,
+      "revision_id": 1387968982,
+      "title": "Common law",
+      "domain": "Law",
+      "url": "https://en.wikipedia.org/wiki/Common_law",
+      "retrieved_at": "2026-11-29",
+      "raw_file": "raw/5254.json"
+    },
+    {
+      "page_id": 5919,
+      "revision_id": 1375252889,
+      "title": "Constitutional law",
+      "domain": "Law",
+      "url": "https://en.wikipedia.org/wiki/Constitutional_law",
+      "retrieved_at": "2026-11-29",
+      "raw_file": "raw/5919.json"
+    },
+    {
+      "page_id": 19280537,
+      "revision_id": null,
+      "title": "Contract",
+      "domain": "Law",
+      "url": "https://en.wikipedia.org/?curid=19280537",
+      "retrieved_at": "2026-11-29",
+      "raw_file": "raw/19280537.json"
+    },
+    {
+      "page_id": 37297,
+      "revision_id": 1363877274,
+      "title": "Criminal procedure",
+      "domain": "Law",
+      "url": "https://en.wikipedia.org/wiki/Criminal_procedure",
+      "retrieved_at": "2026-11-29",
+      "raw_file": "raw/37297.json"
+    },
+    {
+      "page_id": 54024,
+      "revision_id": 1384649410,
+      "title": "Equity (law)",
+      "domain": "Law",
+      "url": "https://en.wikipedia.org/wiki/Equity_(law)",
+      "retrieved_at": "2026-11-29",
+      "raw_file": "raw/54024.json"
+    },
+    {
+      "page_id": 16366,
+      "revision_id": 1387082734,
+      "title": "Jurisprudence",
+      "domain": "Law",
+      "url": "https://en.wikipedia.org/wiki/Jurisprudence",
+      "retrieved_at": "2026-11-29",
+      "raw_file": "raw/16366.json"
+    },
+    {
+      "page_id": 294827,
+      "revision_id": 1381493759,
+      "title": "Legal positivism",
+      "domain": "Law",
+      "url": "https://en.wikipedia.org/wiki/Legal_positivism",
+      "retrieved_at": "2026-11-29",
+      "raw_file": "raw/294827.json"
+    },
+    {
+      "page_id": 296069,
+      "revision_id": 1383146457,
+      "title": "Legal realism",
+      "domain": "Law",
+      "url": "https://en.wikipedia.org/wiki/Legal_realism",
+      "retrieved_at": "2026-11-29",
+      "raw_file": "raw/296069.json"
+    },
+    {
+      "page_id": 22063,
+      "revision_id": 1388482140,
+      "title": "Natural law",
+      "domain": "Law",
+      "url": "https://en.wikipedia.org/wiki/Natural_law",
+      "retrieved_at": "2026-11-29",
+      "raw_file": "raw/22063.json"
+    },
+    {
+      "page_id": 1947778,
+      "revision_id": 1388344104,
+      "title": "Statutory interpretation",
+      "domain": "Law",
+      "url": "https://en.wikipedia.org/wiki/Statutory_interpretation",
+      "retrieved_at": "2026-11-29",
+      "raw_file": "raw/1947778.json"
+    },
+    {
+      "page_id": 884589,
+      "revision_id": null,
+      "title": "Attachment theory",
+      "domain": "Psychology",
+      "url": "https://en.wikipedia.org/?curid=884589",
+      "retrieved_at": "2026-11-29",
+      "raw_file": "raw/884589.json"
+    },
+    {
+      "page_id": 8087746,
+      "revision_id": 1379816544,
+      "title": "Attribution (psychology)",
+      "domain": "Psychology",
+      "url": "https://en.wikipedia.org/wiki/Attribution_(psychology)",
+      "retrieved_at": "2026-11-29",
+      "raw_file": "raw/8087746.json"
+    },
+    {
+      "page_id": 188540,
+      "revision_id": 1383889252,
+      "title": "Classical conditioning",
+      "domain": "Psychology",
+      "url": "https://en.wikipedia.org/wiki/Classical_conditioning",
+      "retrieved_at": "2026-11-29",
+      "raw_file": "raw/188540.json"
+    },
+    {
+      "page_id": 1274232,
+      "revision_id": null,
+      "title": "Cognitive development",
+      "domain": "Psychology",
+      "url": "https://en.wikipedia.org/?curid=1274232",
+      "retrieved_at": "2026-11-29",
+      "raw_file": "raw/1274232.json"
+    },
+    {
+      "page_id": 169305,
+      "revision_id": 1387338351,
+      "title": "Cognitive dissonance",
+      "domain": "Psychology",
+      "url": "https://en.wikipedia.org/wiki/Cognitive_dissonance",
+      "retrieved_at": "2026-11-29",
+      "raw_file": "raw/169305.json"
+    },
+    {
+      "page_id": 59160,
+      "revision_id": 1385834609,
+      "title": "Confirmation bias",
+      "domain": "Psychology",
+      "url": "https://en.wikipedia.org/wiki/Confirmation_bias",
+      "retrieved_at": "2026-11-29",
+      "raw_file": "raw/59160.json"
+    },
+    {
+      "page_id": 9014,
+      "revision_id": null,
+      "title": "Developmental psychology",
+      "domain": "Psychology",
+      "url": "https://en.wikipedia.org/?curid=9014",
+      "retrieved_at": "2026-11-29",
+      "raw_file": "raw/9014.json"
+    },
+    {
+      "page_id": 31217535,
+      "revision_id": 1386991444,
+      "title": "Memory",
+      "domain": "Psychology",
+      "url": "https://en.wikipedia.org/wiki/Memory",
+      "retrieved_at": "2026-11-29",
+      "raw_file": "raw/31217535.json"
+    },
+    {
+      "page_id": 128027,
+      "revision_id": 1388387975,
+      "title": "Operant conditioning",
+      "domain": "Psychology",
+      "url": "https://en.wikipedia.org/wiki/Operant_conditioning",
+      "retrieved_at": "2026-11-29",
+      "raw_file": "raw/128027.json"
+    },
+    {
+      "page_id": 1058599,
+      "revision_id": null,
+      "title": "Piaget's theory of cognitive development",
+      "domain": "Psychology",
+      "url": "https://en.wikipedia.org/?curid=1058599",
+      "retrieved_at": "2026-11-29",
+      "raw_file": "raw/1058599.json"
+    },
+    {
+      "page_id": 330102,
+      "revision_id": 1387629063,
+      "title": "Social learning theory",
+      "domain": "Psychology",
+      "url": "https://en.wikipedia.org/wiki/Social_learning_theory",
+      "retrieved_at": "2026-11-29",
+      "raw_file": "raw/330102.json"
+    },
+    {
+      "page_id": 33912,
+      "revision_id": null,
+      "title": "Working memory",
+      "domain": "Psychology",
+      "url": "https://en.wikipedia.org/?curid=33912",
+      "retrieved_at": "2026-11-29",
+      "raw_file": "raw/33912.json"
+    },
+    {
+      "page_id": 2593,
+      "revision_id": null,
+      "title": "Accounting",
+      "domain": "Business",
+      "url": "https://en.wikipedia.org/?curid=2593",
+      "retrieved_at": "2026-11-29",
+      "raw_file": "raw/2593.json"
+    },
+    {
+      "page_id": 18819,
+      "revision_id": null,
+      "title": "Microeconomics",
+      "domain": "Business",
+      "url": "https://en.wikipedia.org/?curid=18819",
+      "retrieved_at": "2026-11-29",
+      "raw_file": "raw/18819.json"
+    },
+    {
+      "page_id": 1993994,
+      "revision_id": 1384526266,
+      "title": "Operations management",
+      "domain": "Business",
+      "url": "https://en.wikipedia.org/wiki/Operations_management",
+      "retrieved_at": "2026-11-29",
+      "raw_file": "raw/1993994.json"
+    },
+    {
+      "page_id": 1088262,
+      "revision_id": 1388515917,
+      "title": "Organizational behavior",
+      "domain": "Business",
+      "url": "https://en.wikipedia.org/wiki/Organizational_behavior",
+      "retrieved_at": "2026-11-29",
+      "raw_file": "raw/1088262.json"
+    },
+    {
+      "page_id": 239450,
+      "revision_id": 1386393182,
+      "title": "Strategic management",
+      "domain": "Business",
+      "url": "https://en.wikipedia.org/wiki/Strategic_management",
+      "retrieved_at": "2026-11-29",
+      "raw_file": "raw/239450.json"
+    },
+    {
+      "page_id": 29664,
+      "revision_id": null,
+      "title": "Supply and demand",
+      "domain": "Business",
+      "url": "https://en.wikipedia.org/?curid=29664",
+      "retrieved_at": "2026-11-29",
+      "raw_file": "raw/29664.json"
+    },
+    {
+      "page_id": 27995,
+      "revision_id": 1388124264,
+      "title": "Supply chain management",
+      "domain": "Business",
+      "url": "https://en.wikipedia.org/wiki/Supply_chain_management",
+      "retrieved_at": "2026-11-29",
+      "raw_file": "raw/27995.json"
+    },
+    {
+      "page_id": 9247,
+      "revision_id": 1386559227,
+      "title": "Epistemology",
+      "domain": "Philosophy",
+      "url": "https://en.wikipedia.org/wiki/Epistemology",
+      "retrieved_at": "2026-11-29",
+      "raw_file": "raw/9247.json"
+    },
+    {
+      "page_id": 9258,
+      "revision_id": null,
+      "title": "Ethics",
+      "domain": "Philosophy",
+      "url": "https://en.wikipedia.org/?curid=9258",
+      "retrieved_at": "2026-11-29",
+      "raw_file": "raw/9258.json"
+    },
+    {
+      "page_id": 18895,
+      "revision_id": 1388467854,
+      "title": "Metaphysics",
+      "domain": "Philosophy",
+      "url": "https://en.wikipedia.org/wiki/Metaphysics",
+      "retrieved_at": "2026-11-29",
+      "raw_file": "raw/18895.json"
+    },
+    {
+      "page_id": 22081,
+      "revision_id": null,
+      "title": "Normative ethics",
+      "domain": "Philosophy",
+      "url": "https://en.wikipedia.org/?curid=22081",
+      "retrieved_at": "2026-11-29",
+      "raw_file": "raw/22081.json"
+    },
+    {
+      "page_id": 31792,
+      "revision_id": null,
+      "title": "Utilitarianism",
+      "domain": "Philosophy",
+      "url": "https://en.wikipedia.org/?curid=31792",
+      "retrieved_at": "2026-11-29",
+      "raw_file": "raw/31792.json"
+    },
+    {
+      "page_id": 874,
+      "revision_id": null,
+      "title": "Ancient Egypt",
+      "domain": "History",
+      "url": "https://en.wikipedia.org/?curid=874",
+      "retrieved_at": "2026-11-29",
+      "raw_file": "raw/874.json"
+    },
+    {
+      "page_id": 66540,
+      "revision_id": null,
+      "title": "Ancient Greece",
+      "domain": "History",
+      "url": "https://en.wikipedia.org/?curid=66540",
+      "retrieved_at": "2026-11-29",
+      "raw_file": "raw/66540.json"
+    },
+    {
+      "page_id": 25532,
+      "revision_id": null,
+      "title": "Renaissance",
+      "domain": "History",
+      "url": "https://en.wikipedia.org/?curid=25532",
+      "retrieved_at": "2026-11-29",
+      "raw_file": "raw/25532.json"
+    }
+  ],
+  "pending": [
+    {
+      "domain": "Law",
+      "requested_title": "Historical school of law"
+    },
+    {
+      "domain": "Law",
+      "requested_title": "Tort"
+    },
+    {
+      "domain": "Law",
+      "requested_title": "Negligence"
+    },
+    {
+      "domain": "Law",
+      "requested_title": "Strict liability"
+    },
+    {
+      "domain": "Law",
+      "requested_title": "Criminal law"
+    },
+    {
+      "domain": "Law",
+      "requested_title": "Mens rea"
+    },
+    {
+      "domain": "Law",
+      "requested_title": "Burden of proof (law)"
+    },
+    {
+      "domain": "Law",
+      "requested_title": "Hearsay"
+    },
+    {
+      "domain": "Law",
+      "requested_title": "Due process"
+    },
+    {
+      "domain": "Law",
+      "requested_title": "Property law"
+    },
+    {
+      "domain": "Law",
+      "requested_title": "International law"
+    },
+    {
+      "domain": "Law",
+      "requested_title": "Agency (law)"
+    },
+    {
+      "domain": "Psychology",
+      "requested_title": "Personality psychology"
+    },
+    {
+      "domain": "Psychology",
+      "requested_title": "Big Five personality traits"
+    },
+    {
+      "domain": "Psychology",
+      "requested_title": "Social psychology"
+    },
+    {
+      "domain": "Psychology",
+      "requested_title": "Conformity"
+    },
+    {
+      "domain": "Psychology",
+      "requested_title": "Obedience (human behavior)"
+    },
+    {
+      "domain": "Psychology",
+      "requested_title": "Psychometrics"
+    },
+    {
+      "domain": "Psychology",
+      "requested_title": "Psychological testing"
+    },
+    {
+      "domain": "Psychology",
+      "requested_title": "Abnormal psychology"
+    },
+    {
+      "domain": "Psychology",
+      "requested_title": "Cognitive behavioral therapy"
+    },
+    {
+      "domain": "Psychology",
+      "requested_title": "Motivation"
+    },
+    {
+      "domain": "Psychology",
+      "requested_title": "Signal detection theory"
+    },
+    {
+      "domain": "Psychology",
+      "requested_title": "Experimental psychology"
+    },
+    {
+      "domain": "Business",
+      "requested_title": "Elasticity (economics)"
+    },
+    {
+      "domain": "Business",
+      "requested_title": "Market structure"
+    },
+    {
+      "domain": "Business",
+      "requested_title": "Perfect competition"
+    },
+    {
+      "domain": "Business",
+      "requested_title": "Monopoly"
+    },
+    {
+      "domain": "Business",
+      "requested_title": "Oligopoly"
+    },
+    {
+      "domain": "Business",
+      "requested_title": "Game theory"
+    },
+    {
+      "domain": "Business",
+      "requested_title": "Financial statement"
+    },
+    {
+      "domain": "Business",
+      "requested_title": "Balance sheet"
+    },
+    {
+      "domain": "Business",
+      "requested_title": "Cash flow statement"
+    },
+    {
+      "domain": "Business",
+      "requested_title": "Time value of money"
+    },
+    {
+      "domain": "Business",
+      "requested_title": "Net present value"
+    },
+    {
+      "domain": "Business",
+      "requested_title": "Capital asset pricing model"
+    },
+    {
+      "domain": "Business",
+      "requested_title": "Financial risk management"
+    },
+    {
+      "domain": "Business",
+      "requested_title": "Marketing mix"
+    },
+    {
+      "domain": "Business",
+      "requested_title": "Market segmentation"
+    },
+    {
+      "domain": "Business",
+      "requested_title": "Competitive advantage"
+    },
+    {
+      "domain": "Business",
+      "requested_title": "Inventory management"
+    },
+    {
+      "domain": "Philosophy",
+      "requested_title": "Metaethics"
+    },
+    {
+      "domain": "Philosophy",
+      "requested_title": "Consequentialism"
+    },
+    {
+      "domain": "Philosophy",
+      "requested_title": "Deontology"
+    },
+    {
+      "domain": "Philosophy",
+      "requested_title": "Virtue ethics"
+    },
+    {
+      "domain": "Philosophy",
+      "requested_title": "Kantian ethics"
+    },
+    {
+      "domain": "Philosophy",
+      "requested_title": "Social contract"
+    },
+    {
+      "domain": "Philosophy",
+      "requested_title": "Political philosophy"
+    },
+    {
+      "domain": "Philosophy",
+      "requested_title": "Philosophy of mind"
+    },
+    {
+      "domain": "Philosophy",
+      "requested_title": "Mind–body problem"
+    },
+    {
+      "domain": "Philosophy",
+      "requested_title": "Free will"
+    },
+    {
+      "domain": "Philosophy",
+      "requested_title": "Personal identity"
+    },
+    {
+      "domain": "Philosophy",
+      "requested_title": "Empiricism"
+    },
+    {
+      "domain": "Philosophy",
+      "requested_title": "Rationalism"
+    },
+    {
+      "domain": "Philosophy",
+      "requested_title": "Skepticism"
+    },
+    {
+      "domain": "Philosophy",
+      "requested_title": "Philosophy of science"
+    },
+    {
+      "domain": "Philosophy",
+      "requested_title": "Falsifiability"
+    },
+    {
+      "domain": "Philosophy",
+      "requested_title": "Deductive reasoning"
+    },
+    {
+      "domain": "Philosophy",
+      "requested_title": "Inductive reasoning"
+    },
+    {
+      "domain": "Philosophy",
+      "requested_title": "Formal fallacy"
+    },
+    {
+      "domain": "History",
+      "requested_title": "Roman Republic"
+    },
+    {
+      "domain": "History",
+      "requested_title": "Roman Empire"
+    },
+    {
+      "domain": "History",
+      "requested_title": "Byzantine Empire"
+    },
+    {
+      "domain": "History",
+      "requested_title": "Islamic Golden Age"
+    },
+    {
+      "domain": "History",
+      "requested_title": "Mongol Empire"
+    },
+    {
+      "domain": "History",
+      "requested_title": "Reformation"
+    },
+    {
+      "domain": "History",
+      "requested_title": "Age of Discovery"
+    },
+    {
+      "domain": "History",
+      "requested_title": "Atlantic slave trade"
+    },
+    {
+      "domain": "History",
+      "requested_title": "Age of Enlightenment"
+    },
+    {
+      "domain": "History",
+      "requested_title": "American Revolution"
+    },
+    {
+      "domain": "History",
+      "requested_title": "French Revolution"
+    },
+    {
+      "domain": "History",
+      "requested_title": "Industrial Revolution"
+    },
+    {
+      "domain": "History",
+      "requested_title": "Meiji Restoration"
+    },
+    {
+      "domain": "History",
+      "requested_title": "European colonisation of Southeast Asia"
+    },
+    {
+      "domain": "History",
+      "requested_title": "Scramble for Africa"
+    },
+    {
+      "domain": "History",
+      "requested_title": "World War I"
+    },
+    {
+      "domain": "History",
+      "requested_title": "Russian Revolution"
+    },
+    {
+      "domain": "History",
+      "requested_title": "Great Depression"
+    },
+    {
+      "domain": "History",
+      "requested_title": "World War II"
+    },
+    {
+      "domain": "History",
+      "requested_title": "Cold War"
+    },
+    {
+      "domain": "History",
+      "requested_title": "Decolonization"
+    }
+  ]
+}
