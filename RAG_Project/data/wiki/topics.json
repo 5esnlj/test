@@ -1,0 +1,37 @@
+{
+  "Law": {
+    "Legal theory and systems": ["Jurisprudence", "Legal positivism", "Natural law", "Legal realism", "Common law", "Civil law (legal system)", "Equity (law)"],
+    "Public law": ["Constitutional law", "Administrative law", "Due process", "Judicial review", "International law", "Statutory interpretation"],
+    "Contracts and property": ["Contract", "Property law", "Consideration", "Agency (law)", "Trust law", "Unjust enrichment"],
+    "Torts": ["Tort", "Negligence", "Strict liability", "Product liability", "Defamation", "Duty of care"],
+    "Criminal law and evidence": ["Criminal procedure", "Criminal law", "Mens rea", "Hearsay", "Burden of proof (law)", "Circumstantial evidence"]
+  },
+  "Psychology": {
+    "Learning": ["Classical conditioning", "Operant conditioning", "Social learning theory", "Reinforcement", "Extinction (psychology)"],
+    "Cognition": ["Memory", "Working memory", "Confirmation bias", "Cognitive dissonance", "Attention", "Decision-making"],
+    "Development": ["Developmental psychology", "Cognitive development", "Piaget's theory of cognitive development", "Attachment theory", "Theory of mind"],
+    "Social and personality": ["Attribution (psychology)", "Social psychology", "Conformity", "Big Five personality traits", "Personality psychology"],
+    "Clinical and methods": ["Abnormal psychology", "Cognitive behavioral therapy", "Psychometrics", "Psychological testing", "Experimental psychology", "Signal detection theory"]
+  },
+  "Business": {
+    "Markets and economics": ["Microeconomics", "Supply and demand", "Market structure", "Elasticity (economics)", "Oligopoly", "Game theory"],
+    "Accounting": ["Accounting", "Financial statement", "Balance sheet", "Cash flow statement", "Accrual accounting", "Management accounting"],
+    "Finance": ["Time value of money", "Net present value", "Capital asset pricing model", "Financial risk management", "Capital budgeting"],
+    "Marketing and strategy": ["Strategic management", "Marketing mix", "Market segmentation", "Competitive advantage", "Brand management"],
+    "Organizations and operations": ["Operations management", "Organizational behavior", "Supply chain management", "Inventory management", "Business process management"]
+  },
+  "Philosophy": {
+    "Knowledge": ["Epistemology", "Empiricism", "Rationalism", "Skepticism", "Justified true belief"],
+    "Metaphysics and mind": ["Metaphysics", "Philosophy of mind", "Mind–body problem", "Free will", "Personal identity"],
+    "Ethics": ["Ethics", "Normative ethics", "Utilitarianism", "Deontology", "Virtue ethics", "Metaethics"],
+    "Political philosophy": ["Political philosophy", "Social contract", "Justice", "Distributive justice", "Liberalism"],
+    "Logic and science": ["Deductive reasoning", "Inductive reasoning", "Philosophy of science", "Falsifiability", "Formal fallacy"]
+  },
+  "History": {
+    "Ancient": ["Ancient Egypt", "Ancient Greece", "Roman Republic", "Han dynasty", "Maurya Empire"],
+    "Medieval": ["Byzantine Empire", "Islamic Golden Age", "Mongol Empire", "Crusades", "Mali Empire"],
+    "Early modern": ["Renaissance", "Reformation", "Age of Discovery", "Atlantic slave trade", "Age of Enlightenment", "French Revolution"],
+    "Nineteenth century": ["Industrial Revolution", "Meiji Restoration", "Scramble for Africa", "Unification of Germany", "American Civil War", "Taiping Rebellion"],
+    "Twentieth century": ["World War I", "Russian Revolution", "Great Depression", "World War II", "Cold War", "Decolonization"]
+  }
+}

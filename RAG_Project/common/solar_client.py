@@ -1,6 +1,6 @@
 """Use Upstage Chat Completions and Embeddings through the OpenAI SDK."""
 
-UPSTAGE_API_KEY = "YOUR_UPSTAGE_API_KEY"
+import os
 
 UPSTAGE_BASE_URL = "https://api.upstage.ai/v1"
 SOLAR_MODEL = "solar-mini4-260922"
@@ -10,9 +10,9 @@ MAX_TOKENS = 256
 
 class SolarClient:
     def __init__(self) -> None:
-        key = UPSTAGE_API_KEY.strip()
+        key = os.getenv("UPSTAGE_API_KEY", "").strip()
         if not key or key == "YOUR_UPSTAGE_API_KEY":
-            raise RuntimeError("Set UPSTAGE_API_KEY in common/solar_client.py.")
+            raise RuntimeError("Set the UPSTAGE_API_KEY environment variable.")
         from openai import OpenAI
 
         self._client = OpenAI(
