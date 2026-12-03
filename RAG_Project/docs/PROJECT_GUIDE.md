@@ -113,6 +113,22 @@ python -m unittest discover -s tests
 
 실제 검색어 임베딩과 Solar 정답률은 Upstage 키를 설정한 뒤 위의 비교 실험 명령으로 확인합니다.
 
+## 문단 중심 청킹 실험
+
+`--chunk-mode paragraph`는 빈 줄 사이의 문단을 최대 800자로 묶습니다. 긴 문단 안에서는 문장 끝과 단어 경계를 차례로 사용합니다. 앞 구절의 끝을 최대 100자까지 포함하며, 다음 문단을 통째로 담으려면 겹침을 줄입니다. `chunks.jsonl`의 `start_char`와 `end_char`로 원문 범위 `text[start_char:end_char]`를 확인할 수 있습니다.
+
+아래 명령은 기존 `full_build`와 동일한 원문 39편으로 새 BM25·FAISS 인덱스를 만듭니다. 출력에 새 경로를 사용하고, FAISS를 빌드하려면 같은 터미널에 `UPSTAGE_API_KEY`를 설정합니다.
+
+```sh
+python wiki_index/build_indexes.py --input data/wiki/seed/wiki_documents.jsonl --chunk-mode paragraph --output-dir wiki_index/paragraph_800_100
+python -m mmlu.evaluate_mmlu --methods bm25 faiss hybrid --query-modes question full --index-dir wiki_index/full_build --output-dir results/chunking_1500_150
+python -m mmlu.evaluate_mmlu --methods bm25 faiss hybrid --query-modes question full --index-dir wiki_index/paragraph_800_100 --output-dir results/chunking_800_100
+```
+
+인덱스별로 정확도 6개 조건과 검색 로그를 비교합니다. 검색 로그만 보려면 평가에 `--retrieval-only`를 추가합니다. BM25만 먼저 확인하려면 빌드에 `--bm25-only`를 추가하고 출력 경로를 `wiki_index/paragraph_800_100_bm25`로 지정합니다. 이후 평가에서는 그 경로와 `--methods bm25 --retrieval-only`를 사용합니다.
+
+분할 모드의 기본 크기는 `legacy` 1,500자·겹침 150자와 `paragraph` 800자·최대 겹침 100자입니다. `--chunk-size`와 `--chunk-overlap`으로 각각 바꿀 수 있습니다. 구절 선별 방식을 비교할 때도 평가 명령의 `--index-dir`로 같은 인덱스를 선택합니다.
+
 ## 결과 파일
 
 | 파일 | 내용 |

@@ -2,3 +2,5 @@
 /.wiki_embedding_cache/
 __pycache__/
 /balanced_bm25/
+/paragraph_800_100/
+/paragraph_800_100_bm25/
