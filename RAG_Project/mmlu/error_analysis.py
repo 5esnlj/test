@@ -21,6 +21,8 @@ def find_errors(logs: list[dict]) -> list[dict]:
     for log in logs:
         if log["is_correct"] is True:
             label = f"{log['method']}/{log['query_mode']}"
+            if log.get("selection_mode"):
+                label += f"/{log['selection_mode']}"
             correct_runs[log["question_id"]].append(label)
 
     errors = []
@@ -28,21 +30,22 @@ def find_errors(logs: list[dict]) -> list[dict]:
         if log["is_correct"] is not False:
             continue
         question_id = log["question_id"]
-        errors.append(
-            {
-                "question_id": question_id,
-                "method": log["method"],
-                "query_mode": log["query_mode"],
-                "prediction": log["prediction"],
-                "answer": log["answer"],
-                "other_correct_runs": " | ".join(correct_runs[question_id]),
-                "retrieved_chunk_ids": " | ".join(
-                    passage["chunk_id"] for passage in log["passages"]
-                ),
-                "review_category": log.get("answer_format_error") or (
-                    "invalid_answer_tag" if log["prediction"] is None else ""
-                ),
-                "notes": "",
-            }
-        )
+        error = {
+            "question_id": question_id,
+            "method": log["method"],
+            "query_mode": log["query_mode"],
+            "prediction": log["prediction"],
+            "answer": log["answer"],
+            "other_correct_runs": " | ".join(correct_runs[question_id]),
+            "retrieved_chunk_ids": " | ".join(
+                passage["chunk_id"] for passage in log["passages"]
+            ),
+            "review_category": log.get("answer_format_error") or (
+                "invalid_answer_tag" if log["prediction"] is None else ""
+            ),
+            "notes": "",
+        }
+        if log.get("selection_mode"):
+            error["selection_mode"] = log["selection_mode"]
+        errors.append(error)
     return errors
