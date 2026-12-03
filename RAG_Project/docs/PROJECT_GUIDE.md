@@ -81,6 +81,8 @@ python -m mmlu.evaluate_mmlu --methods llm-only bm25 faiss hybrid
 | `results/retrieval_balanced_bm25/` | 확장 BM25로 실행한 검색 로그 |
 | `wiki_index/balanced_build/` | 확장 문서로 새로 생성하는 BM25·FAISS 인덱스 |
 
+팀 저장소에는 확장 위키 문서 103편의 API 원본과 BM25·FAISS 인덱스(4,147개 구절)가 포함된다. 비교 실험은 `--index-dir wiki_index/balanced_build`로 바로 실행할 수 있다. 아래 수집·빌드 명령은 자료를 새로 만들 때 사용하며, 예시와 달리 기존 빌드가 있는 경우 새 출력 경로를 지정한다.
+
 `collect_wiki.py`는 현재 문서가 가장 적은 분야와 하위 주제부터 요청한다. 하위 주제당 기본 목표는 4편이다. 이미 4편을 넘긴 하위 주제의 기존 원본도 유지하므로 최종 총량은 100편을 넘을 수 있다. 위키 요청이 제한되면 받은 자료를 보존하고 중단한다. 같은 명령을 다시 실행하면 이어서 수집한다.
 
 ```sh
@@ -102,6 +104,35 @@ python -m mmlu.evaluate_mmlu --methods bm25 --index-dir wiki_index/balanced_buil
 ```
 
 `--max-new`는 한 번 실행에서 추가할 문서 수다. `data/wiki/balanced/sources.json`의 `coverage`에서 분야별·하위 주제별 분포를 확인한다. 빌드 경로에는 새 폴더나 빈 폴더를 사용한다. 기존 인덱스와 비교할 때는 검색 방식과 프롬프트를 고정하고 `--index-dir`로 인덱스만 바꾼다.
+
+## MMLU 추론 전략 비교
+
+검색 방식은 `--methods`로, 답변 생성 방식은 `--strategy`로 지정한다. 같은 문항, 인덱스, 검색 방식, 검색어 조건을 고정하고 추론 전략만 바꿔 실행한다.
+
+| 전략 | 처리 방식 | 문항당 Solar 호출 |
+| --- | --- | ---: |
+| `single` | 기존 단일 응답으로 기준 정확도를 측정한다. | 1 |
+| `self-consistency` | temperature 0.7로 독립 응답 5개를 생성하고 유효한 선택지에 투표한다. 동률이면 가장 먼저 나온 공동 1위 선택지를 채택한다. | 5 |
+| `critic` | 최초 답변의 선택지 텍스트를 질문과 합쳐 팀 위키 인덱스에서 BM25 검증 검색을 한다. 새로 조회한 근거를 검토한 뒤 답변을 수정한다. | 3 |
+| `self-refine` | 최초 답변을 만든 뒤, 추가 검색 없이 현재 답변에 대한 피드백과 수정 과정을 두 차례 수행한다. | 5 |
+
+모든 생성 호출은 과제 지정 Solar Mini 4와 동일한 출력 한도(256 토큰)를 사용한다. CRITIC과 Self-Refine은 수정본의 답안 태그가 유효하지 않으면 마지막 유효한 답을 유지한다. CRITIC 검증은 로컬 인덱스를 사용하므로 BM25가 있는 인덱스 경로가 필요하다.
+
+`RAG_Project`에서 `UPSTAGE_API_KEY`를 설정하고 아래 명령을 실행한다. `balanced_build`는 위의 인덱스 생성 절차로 미리 만든다.
+
+```sh
+for strategy in single self-consistency critic self-refine; do
+  python -m mmlu.evaluate_mmlu \
+    --input data/mmlu_testset_26_50.csv \
+    --methods hybrid --query-modes question --strategy "$strategy" \
+    --index-dir wiki_index/balanced_build \
+    --output-dir "results/reasoning_26_50/$strategy" || break
+done
+```
+
+전략별 `experiment_results.csv`에서 정확도를 확인한다. `retrieval_logs.jsonl`의 `llm_calls`와 `reasoning_steps`에는 투표 후보, 피드백, 수정 응답, CRITIC의 검증 검색어와 근거가 기록된다. 제출용 `run.py`에도 동일한 `--strategy` 옵션을 사용할 수 있다.
+
+참고 논문 · [Self-Consistency](https://arxiv.org/abs/2203.11171) · [CRITIC](https://proceedings.iclr.cc/paper_files/paper/2024/hash/fef126561bbf9d4467dbb8d27334b8fe-Abstract-Conference.html) · [Self-Refine](https://arxiv.org/abs/2303.17651)
 
 ## 인덱스 연결 테스트
 

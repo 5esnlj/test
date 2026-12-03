@@ -40,17 +40,22 @@ class GeneratedAnswer:
         return f"[ANSWER]: ({self.choice})"
 
 
-def generate_answer(
-    client: SolarClient, question: Question, passages: Sequence[Passage] = ()
-) -> GeneratedAnswer:
+def question_prompt(question: Question, passages: Sequence[Passage]) -> str:
     evidence = "\n\n".join(
         f"[{passage.rank}] {passage.title}\n{passage.url}\n{passage.text}"
         for passage in passages
     )
-    user_prompt = (
-        f"{question.original_prompt}\n\nReference passages\n{evidence or '(none)'}"
-    )
-    raw_response = client.complete(SYSTEM_PROMPT, user_prompt)
+    return f"{question.original_prompt}\n\nReference passages\n{evidence or '(none)'}"
+
+
+def generate_answer(
+    client: SolarClient, question: Question, passages: Sequence[Passage] = ()
+) -> GeneratedAnswer:
+    raw_response = client.complete(SYSTEM_PROMPT, question_prompt(question, passages))
+    return parse_answer(raw_response, question)
+
+
+def parse_answer(raw_response: str, question: Question) -> GeneratedAnswer:
     choice = None
     if raw_response.count("[ANSWER]") == 1:
         final_line = raw_response.rstrip().rpartition("\n")[2].strip()
