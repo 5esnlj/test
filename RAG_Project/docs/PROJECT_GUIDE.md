@@ -67,6 +67,18 @@ python -m mmlu.evaluate_mmlu --methods llm-only bm25 faiss hybrid
 
 답변 생성에는 과제 지정 모델 `solar-mini4-260922`를 사용하고 조건별 문항당 한 번 호출합니다. 원래 문제와 전체 선택지를 각 조건에 전달하며, 정답 열은 채점에 사용합니다.
 
+## 최종 구절 선별 방식 비교
+
+기본 `full_build` 인덱스에서 질문 본문을 검색하고, 같은 후보 목록으로 검색 방식마다 네 가지 선별을 비교합니다.
+
+```sh
+python -m mmlu.evaluate_mmlu --methods bm25 faiss hybrid --selection-modes rank rerank dedup rerank-dedup --retrieval-only --output-dir results/passage_selection
+```
+
+BM25와 FAISS의 후보를 20개씩 가져오고, 하이브리드는 RRF 결과의 상위 20개를 사용합니다. `rank`는 후보 순위의 상위 3개를 반환합니다. `rerank`는 기존 순위 80%와 질문 핵심 구절의 본문 일치율 20%를 결합합니다. `dedup`은 같은 문서의 두 구절에서 더 짧은 쪽의 연속 5단어 묶음이 65% 이상 겹치면 다음 후보를 살핍니다. `rerank-dedup`은 재정렬한 순위에 중복 제거를 적용합니다.
+
+`retrieval_logs.jsonl`에는 검색 방식과 선별 방식별 실제 후보 본문, 원래 순위, 본문에서 일치한 표현, 중복으로 건너뛴 구절과 최종 구절이 기록됩니다. 정답률을 계산하려면 `--retrieval-only` 옵션 없이 다른 출력 폴더로 실행합니다. `experiment_results.csv`에는 12개 조건을, `error_analysis.csv`에는 선별 방식별 오답을 기록합니다. BM25 검색만 실행하는 경우 로컬에서 비교할 수 있고, FAISS·하이브리드 검색에 필요한 질문 임베딩에는 Upstage API 키를 사용합니다.
+
 ## 위키 자료 균형 확장
 
 위키 자료와 인덱스는 다음 위치에서 관리한다.
