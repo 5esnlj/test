@@ -8,7 +8,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 from common.answer_generator import GeneratedAnswer
-from common.reasoning_strategies import STRATEGIES, ReasoningStep, solve
+from common.reasoning_strategies import STEPWISE_STRATEGIES, STRATEGIES, ReasoningStep, solve
 from common.solar_client import SolarClient
 from mmlu.data_loader import MMLU_INPUT, PROJECT_DIR, Sample, read_samples, write_csv
 from mmlu.error_analysis import ERROR_FIELDS, find_errors
@@ -21,6 +21,12 @@ METHODS = (LLM_ONLY, *RETRIEVAL_METHODS)
 RESULTS_DIR = PROJECT_DIR / "results"
 SCORE_FIELDS = (
     "method", "query_mode", "questions", "correct", "accuracy_pct", "invalid_responses"
+)
+PROCESS_FIELDS = (
+    "strategy", "method", "query_mode", "questions", "initial_accuracy_pct", "final_accuracy_pct",
+    "corrected", "corrupted", "answer_changes", "correction_rate_pct", "corruption_rate_pct",
+    "answer_change_rate_pct", "revision_attempts", "average_llm_calls", "average_total_tokens",
+    "token_usage_questions", "average_generation_seconds",
 )
 
 
@@ -39,7 +45,7 @@ class Trial:
     def log(self) -> dict:
         graded = self.generated is not None and self.expected is not None
         prediction = self.generated.choice if self.generated is not None else None
-        return {
+        log = {
             "question_id": self.question_id,
             "method": self.method,
             "strategy": self.strategy,
@@ -54,6 +60,15 @@ class Trial:
             "answer": self.expected if graded else None,
             "is_correct": prediction == self.expected if graded else None,
         }
+        if self.strategy in STEPWISE_STRATEGIES and self.steps:
+            initial_prediction = self.steps[0].choice
+            log.update(
+                initial_prediction=initial_prediction,
+                initial_is_correct=initial_prediction == self.expected if graded else None,
+                answer_changed=initial_prediction != prediction,
+                revision_attempted=any(step.stage == "revise" for step in self.steps),
+            )
+        return log
 
 
 def run_trials(
@@ -137,6 +152,38 @@ def write_responses(path: Path, trials: Sequence[Trial]) -> None:
     write_csv(path, ("question_id", "responses"), rows)
 
 
+def _process_metrics(logs: Sequence[dict], method: str, mode: str) -> dict:
+    count = len(logs)
+    initial_correct = sum(log["initial_is_correct"] is True for log in logs)
+    final_correct = sum(log["is_correct"] is True for log in logs)
+    corrected = sum(log["initial_is_correct"] is False and log["is_correct"] is True for log in logs)
+    corrupted = sum(log["initial_is_correct"] is True and log["is_correct"] is False for log in logs)
+    changes = sum(log["answer_changed"] for log in logs)
+    token_totals = []
+    seconds = 0.0
+    for log in logs:
+        steps = log["reasoning_steps"]
+        tokens = [step["total_tokens"] for step in steps]
+        if all(token is not None for token in tokens):
+            token_totals.append(sum(tokens))
+        seconds += sum(step["latency_seconds"] for step in steps)
+    initially_wrong = count - initial_correct
+    return {
+        "strategy": logs[0]["strategy"], "method": method, "query_mode": mode, "questions": count,
+        "initial_accuracy_pct": round(100 * initial_correct / count, 2),
+        "final_accuracy_pct": round(100 * final_correct / count, 2),
+        "corrected": corrected, "corrupted": corrupted, "answer_changes": changes,
+        "correction_rate_pct": round(100 * corrected / initially_wrong, 2) if initially_wrong else None,
+        "corruption_rate_pct": round(100 * corrupted / initial_correct, 2) if initial_correct else None,
+        "answer_change_rate_pct": round(100 * changes / count, 2),
+        "revision_attempts": sum(log["revision_attempted"] for log in logs),
+        "average_llm_calls": round(sum(log["llm_calls"] for log in logs) / count, 2),
+        "average_total_tokens": round(sum(token_totals) / len(token_totals), 2) if token_totals else None,
+        "token_usage_questions": len(token_totals),
+        "average_generation_seconds": round(seconds / count, 3),
+    }
+
+
 def write_results(
     directory: Path,
     trials: dict[tuple[str, str], list[Trial]],
@@ -146,6 +193,7 @@ def write_results(
     directory.mkdir(parents=True, exist_ok=True)
     logs = []
     scores = []
+    process_scores = []
     with TemporaryDirectory(dir=directory) as staging:
         staging_dir = Path(staging)
         for (method, mode), group in trials.items():
@@ -166,6 +214,8 @@ def write_results(
                 }
             )
             write_responses(staging_dir / f"responses_{method}_{mode}.csv", group)
+            if group[0].strategy in STEPWISE_STRATEGIES:
+                process_scores.append(_process_metrics(run_logs, method, mode))
 
         with (staging_dir / "retrieval_logs.jsonl").open("w", encoding="utf-8") as output:
             for log in logs:
@@ -173,6 +223,8 @@ def write_results(
         if not retrieval_only:
             write_csv(staging_dir / "experiment_results.csv", SCORE_FIELDS, scores)
             write_csv(staging_dir / "error_analysis.csv", ERROR_FIELDS, find_errors(logs))
+            if process_scores:
+                write_csv(staging_dir / "process_verification_metrics.csv", PROCESS_FIELDS, process_scores)
 
         for file in staging_dir.iterdir():
             file.replace(directory / file.name)

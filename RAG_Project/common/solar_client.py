@@ -1,11 +1,20 @@
 """Use Upstage Chat Completions and Embeddings through the OpenAI SDK."""
 
 import os
+from dataclasses import dataclass
+from time import perf_counter
 
 UPSTAGE_BASE_URL = "https://api.upstage.ai/v1"
 SOLAR_MODEL = "solar-mini4-260922"
 QUERY_EMBEDDING_MODEL = "solar-embedding-2-query"
 MAX_TOKENS = 256
+
+
+@dataclass(frozen=True)
+class ChatCompletion:
+    text: str
+    total_tokens: int | None
+    latency_seconds: float
 
 
 class SolarClient:
@@ -23,8 +32,19 @@ class SolarClient:
         )
 
     def complete(self, system_prompt: str, user_prompt: str, *, temperature: float = 0) -> str:
+        return self.complete_with_usage(system_prompt, user_prompt, temperature=temperature).text
+
+    def complete_with_usage(
+        self,
+        system_prompt: str,
+        user_prompt: str,
+        *,
+        temperature: float = 0,
+        max_tokens: int = MAX_TOKENS,
+    ) -> ChatCompletion:
         from openai import APIConnectionError, APIStatusError
 
+        started = perf_counter()
         try:
             response = self._client.chat.completions.create(
                 model=SOLAR_MODEL,
@@ -32,14 +52,16 @@ class SolarClient:
                     {"role": "system", "content": system_prompt},
                     {"role": "user", "content": user_prompt},
                 ],
-                max_tokens=MAX_TOKENS,
+                max_tokens=max_tokens,
                 temperature=temperature,
             )
         except APIConnectionError:
             raise RuntimeError("Could not connect to Upstage Chat Completions.") from None
         except APIStatusError as error:
             raise RuntimeError(f"Upstage Chat Completions returned HTTP {error.status_code}.") from None
-        return (response.choices[0].message.content or "") if response.choices else ""
+        text = (response.choices[0].message.content or "") if response.choices else ""
+        tokens = response.usage.total_tokens if response.usage is not None else None
+        return ChatCompletion(text, tokens, perf_counter() - started)
 
     def embed_query(self, query: str) -> list[float]:
         from openai import APIConnectionError, APIStatusError
