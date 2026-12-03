@@ -81,6 +81,8 @@ python -m mmlu.evaluate_mmlu --methods llm-only bm25 faiss hybrid
 | `results/retrieval_balanced_bm25/` | 확장 BM25로 실행한 검색 로그 |
 | `wiki_index/balanced_build/` | 확장 문서로 새로 생성하는 BM25·FAISS 인덱스 |
 
+팀 저장소에는 확장 위키 문서 103편의 API 원본과 BM25·FAISS 인덱스(4,147개 구절)가 포함된다. 비교 실험은 `--index-dir wiki_index/balanced_build`로 바로 실행할 수 있다. 아래 수집·빌드 명령은 자료를 새로 만들 때 사용하며, 예시와 달리 기존 빌드가 있는 경우 새 출력 경로를 지정한다.
+
 `collect_wiki.py`는 현재 문서가 가장 적은 분야와 하위 주제부터 요청한다. 하위 주제당 기본 목표는 4편이다. 이미 4편을 넘긴 하위 주제의 기존 원본도 유지하므로 최종 총량은 100편을 넘을 수 있다. 위키 요청이 제한되면 받은 자료를 보존하고 중단한다. 같은 명령을 다시 실행하면 이어서 수집한다.
 
 ```sh
