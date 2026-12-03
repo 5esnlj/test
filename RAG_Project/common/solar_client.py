@@ -22,7 +22,7 @@ class SolarClient:
             max_retries=0,
         )
 
-    def complete(self, system_prompt: str, user_prompt: str) -> str:
+    def complete(self, system_prompt: str, user_prompt: str, *, temperature: float = 0) -> str:
         from openai import APIConnectionError, APIStatusError
 
         try:
@@ -33,7 +33,7 @@ class SolarClient:
                     {"role": "user", "content": user_prompt},
                 ],
                 max_tokens=MAX_TOKENS,
-                temperature=0,
+                temperature=temperature,
             )
         except APIConnectionError:
             raise RuntimeError("Could not connect to Upstage Chat Completions.") from None
