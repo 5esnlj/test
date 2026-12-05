@@ -1,4 +1,4 @@
-"""Read the course CSV and extract its MMLU practice subset."""
+"""Read question CSVs and build the deduplicated MMLU evaluation set."""
 
 import argparse
 import csv
@@ -11,7 +11,9 @@ from tempfile import TemporaryDirectory
 
 PROJECT_DIR = Path(__file__).resolve().parents[1]
 PRACTICE_INPUT = PROJECT_DIR / "data" / "test_samples.csv"
-MMLU_INPUT = PROJECT_DIR / "data" / "mmlu_samples.csv"
+MMLU_PRACTICE_INPUT = PROJECT_DIR / "data" / "mmlu_samples.csv"
+MMLU_ADDITIONAL_INPUT = PROJECT_DIR / "data" / "mmlu_testset_26_50.csv"
+MMLU_INPUT = PROJECT_DIR / "data" / "mmlu_eval.csv"
 OPTION = re.compile(r"^\s*\(([A-J])\)\s*(.*)$")
 QUESTION_PREFIXES = re.compile(r"^(?:QUESTION\s*\d+\)\s*)+", re.IGNORECASE)
 QUESTION_NUMBER = re.compile(r"^\s*QUESTION\s*(\d+)\)", re.IGNORECASE)
@@ -108,6 +110,22 @@ def write_csv(
         staged_path.replace(path)
 
 
+def _write_mmlu_samples(destination: Path, samples: list[Sample]) -> int:
+    write_csv(
+        destination,
+        ("question_id", "prompts", "answers"),
+        (
+            {
+                "question_id": sample.question.question_id,
+                "prompts": sample.question.original_prompt,
+                "answers": f"({sample.answer})",
+            }
+            for sample in samples
+        ),
+    )
+    return len(samples)
+
+
 def extract_practice_mmlu(source: Path, destination: Path) -> int:
     samples = read_samples(source, require_answers=True)
     numbers = [
@@ -118,32 +136,51 @@ def extract_practice_mmlu(source: Path, destination: Path) -> int:
         for number, match in enumerate(numbers, start=1)
     ):
         raise ValueError("Expected the supplied practice file with QUESTION1 through QUESTION25 in order.")
-    mmlu = samples[12:]
-    write_csv(
-        destination,
-        ("question_id", "prompts", "answers"),
-        (
-            {
-                "question_id": sample.question.question_id,
-                "prompts": sample.question.original_prompt,
-                "answers": f"({sample.answer})",
-            }
-            for sample in mmlu
-        ),
-    )
-    return len(mmlu)
+    return _write_mmlu_samples(destination, samples[12:])
+
+
+def merge_mmlu_samples(practice: Path, additional: Path, destination: Path) -> int:
+    """Keep the first occurrence of each question and its original choice order."""
+    samples = []
+    seen_answers: dict[tuple[str, tuple[str, ...]], str] = {}
+    seen_ids: set[str] = set()
+    for source in (practice, additional):
+        for sample in read_samples(source, require_answers=True):
+            question = sample.question
+            choices = [(label, " ".join(text.split())) for label, text in question.choices]
+            key = (" ".join(question.text.split()), tuple(sorted(text for _, text in choices)))
+            correct_text = next(text for label, text in choices if label == sample.answer)
+            if key in seen_answers:
+                if seen_answers[key] != correct_text:
+                    raise ValueError(f"{source}: Conflicting answers for repeated question {question.question_id}.")
+                continue
+            if question.question_id in seen_ids:
+                raise ValueError(f"{source}: Duplicate question ID {question.question_id} for different questions.")
+            seen_answers[key] = correct_text
+            seen_ids.add(question.question_id)
+            samples.append(sample)
+    return _write_mmlu_samples(destination, samples)
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--input", type=Path, default=PRACTICE_INPUT)
-    parser.add_argument("--output", type=Path, default=MMLU_INPUT)
+    parser.add_argument("--input", type=Path, help="Source practice CSV")
+    parser.add_argument("--additional-input", type=Path, help="Additional MMLU CSV for the merge")
+    parser.add_argument("--output", type=Path)
+    parser.add_argument("--practice-only", action="store_true", help="Extract MMLU from the original mixed CSV")
     args = parser.parse_args()
     try:
-        count = extract_practice_mmlu(args.input, args.output)
+        if args.practice_only:
+            output = args.output or MMLU_PRACTICE_INPUT
+            count = extract_practice_mmlu(args.input or PRACTICE_INPUT, output)
+        else:
+            output = args.output or MMLU_INPUT
+            count = merge_mmlu_samples(
+                args.input or MMLU_PRACTICE_INPUT, args.additional_input or MMLU_ADDITIONAL_INPUT, output,
+            )
     except (OSError, ValueError) as error:
         parser.exit(1, f"{error}\n")
-    print(f"Saved {count} MMLU questions to {args.output}")
+    print(f"Saved {count} MMLU questions to {output}")
 
 
 if __name__ == "__main__":
