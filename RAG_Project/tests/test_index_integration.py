@@ -30,12 +30,12 @@ class IndexIntegrationTest(unittest.TestCase):
             )
             self.assertEqual(completed.returncode, 0, completed.stderr)
             with (Path(output_dir) / "retrieval_logs.jsonl").open(encoding="utf-8") as logs:
-                self.assertEqual(sum(1 for _ in logs), 13)
+                self.assertEqual(sum(1 for _ in logs), 25)
 
-    def test_bm25_retrieves_passages_for_the_practice_set(self):
+    def test_bm25_retrieves_passages_for_the_default_mmlu_set(self):
         samples = read_samples(MMLU_INPUT)
         expected_ids = [sample.question.question_id for sample in samples]
-        self.assertEqual(len(expected_ids), 13)
+        self.assertEqual(len(expected_ids), 25)
 
         trials = run_trials(samples, ("bm25",), QUERY_MODES, INDEX_DIR, retrieval_only=True)
         for mode in QUERY_MODES:
@@ -45,7 +45,8 @@ class IndexIntegrationTest(unittest.TestCase):
                 for trial in results:
                     self.assertEqual([passage.rank for passage in trial.passages], [1, 2, 3])
                     self.assertTrue(all(p.title and p.text and p.url for p in trial.passages))
-                self.assertIn("Legal positivism", [p.title for p in results[-1].passages])
+                legal_positivism = next(trial for trial in results if trial.question_id == "row-0025")
+                self.assertIn("Legal positivism", [p.title for p in legal_positivism.passages])
 
     def test_faiss_and_hybrid_resolve_a_shared_top_passage(self):
         retriever = WikiRetriever(INDEX_DIR, RETRIEVAL_METHODS)

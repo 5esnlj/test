@@ -1,6 +1,6 @@
 # NLP RAG 프로젝트 · MMLU
 
-`data/mmlu_samples.csv`에는 수업 연습 파일의 13~25번 MMLU 문항이 원래 순서대로 들어 있습니다. `data/test_samples.csv`와 `data/ewha.pdf`는 제공받은 원본이고, `eval.py`는 수업 채점기입니다.
+`data/mmlu_eval.csv`는 기본 평가에 사용하는 MMLU 25문항입니다. `data/mmlu_samples.csv`의 기존 13문항 뒤에 `data/mmlu_testset_26_50.csv`에서 새로 나온 홀수 번호 12문항을 추가했습니다. 원본 문제 ID와 선택지 순서를 사용합니다.
 
 ## VS Code에서 시작하기
 
@@ -22,7 +22,7 @@ Python 3.12에서 OpenAI SDK 2.54.0, pandas 2.3.3, NumPy 2.5.5, FAISS CPU 1.16.0
 
 ## MMLU 문항과 기준점
 
-아래 두 명령은 API 키 없이 실행할 수 있습니다. 첫 번째 명령으로 MMLU 연습 파일을 다시 만들 수 있고, 두 번째 명령은 문항마다 본문만 사용한 검색어와 선택지 텍스트까지 포함한 검색어를 JSONL에 기록합니다.
+아래 두 명령은 API 키 없이 실행할 수 있습니다. 첫 번째 명령으로 두 MMLU 원본에서 중복을 제거한 평가 파일을 다시 만들 수 있고, 두 번째 명령은 문항마다 본문만 사용한 검색어와 선택지 텍스트까지 포함한 검색어를 JSONL에 기록합니다.
 
 ```sh
 python -m mmlu.data_loader
@@ -31,18 +31,20 @@ python -m mmlu.query_builder
 
 Solar와 Upstage 임베딩을 사용하려면 실행할 터미널에 `UPSTAGE_API_KEY` 환경변수를 설정한다.
 
-인덱스가 없어도 같은 13문항으로 Solar Mini 4 단독 정확도와 오답을 계산할 수 있습니다.
+인덱스가 없어도 MMLU 25문항으로 Solar Mini 4 단독 정확도와 오답을 계산할 수 있습니다.
 
 ```sh
 python -m mmlu.evaluate_mmlu --methods llm-only
-python eval.py results/responses_llm-only_none.csv data/mmlu_samples.csv
+python eval.py results/responses_llm-only_none.csv
 ```
 
 `run.py`는 한 가지 조건의 답변을 수업 형식인 `question_id,responses` CSV 한 개로 저장합니다. 입력 행마다 순서대로 한 줄을 만들며 정답 열이 없는 입력도 처리합니다.
 
 ```sh
-python run.py --input data/mmlu_samples.csv --output results/responses.csv --method llm-only
+python run.py --output results/responses.csv --method llm-only
 ```
+
+기존 13문항을 다시 실행할 때는 `--input data/mmlu_samples.csv`를 사용합니다. 기존 응답 CSV를 다시 채점할 때는 그 응답의 문항 파일을 `eval.py`의 두 번째 인자로 지정합니다. 이화 학칙을 포함한 수업 제공 파일은 `data/test_samples.csv`에 있습니다.
 
 ## 팀 인덱스로 검색
 
@@ -123,10 +125,9 @@ python -m mmlu.evaluate_mmlu --methods bm25 --index-dir wiki_index/balanced_buil
 ```sh
 for strategy in single self-consistency critic self-refine; do
   python -m mmlu.evaluate_mmlu \
-    --input data/mmlu_testset_26_50.csv \
     --methods hybrid --query-modes question --strategy "$strategy" \
     --index-dir wiki_index/balanced_build \
-    --output-dir "results/reasoning_26_50/$strategy" || break
+    --output-dir "results/reasoning_mmlu25/$strategy" || break
 done
 ```
 
@@ -136,7 +137,7 @@ done
 
 ## 인덱스 연결 테스트
 
-아래 테스트는 MMLU 13문항의 두 가지 검색어로 BM25를 실행하고, 저장된 구절 벡터로 FAISS와 하이브리드의 결과 및 구절 ID 연결을 검사합니다. API 키 없이 실행할 수 있습니다.
+아래 테스트는 기본 MMLU 25문항의 두 가지 검색어로 BM25를 실행하고, 저장된 구절 벡터로 FAISS와 하이브리드의 결과 및 구절 ID 연결을 검사합니다. API 키 없이 실행할 수 있습니다.
 
 ```sh
 python -m unittest discover -s tests
@@ -153,6 +154,6 @@ python -m unittest discover -s tests
 | `results/error_analysis.csv` | 오답과 같은 문항을 맞힌 다른 조건, 근거 확인용 구절 ID |
 | `results/responses_*.csv` | 조건별 수업 채점기 입력 |
 
-채점할 때 응답 CSV와 `data/mmlu_samples.csv`를 함께 사용합니다. 수업 채점기는 행 순서로 정답을 비교합니다. 오답 원인은 검색 로그를 읽고 `review_category`와 `notes`에 적습니다. 인덱스의 근거 부족, Top-3에서의 누락, 근거가 제공된 뒤의 답변 오류를 확인할 수 있습니다. 실험을 각각 보관하려면 `--output-dir`로 서로 다른 폴더를 지정합니다.
+수업 채점기의 기본 답안은 `data/mmlu_eval.csv`이며, 행 순서로 정답을 비교합니다. 오답 원인은 검색 로그를 읽고 `review_category`와 `notes`에 적습니다. 인덱스의 근거 부족, Top-3에서의 누락, 근거가 제공된 뒤의 답변 오류를 확인할 수 있습니다. 실험을 각각 보관하려면 `--output-dir`로 서로 다른 폴더를 지정합니다.
 
 API 요청 형식은 Upstage 공식 문서를 따릅니다. [Chat Completions](https://console.upstage.ai/api/chat) · [Embeddings](https://console.upstage.ai/api/embeddings)
