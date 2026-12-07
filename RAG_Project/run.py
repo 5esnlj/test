@@ -23,12 +23,14 @@ def main() -> None:
         "--candidate-k", type=int, default=FUSION_CANDIDATES,
         help="Candidates per engine for hybrid fusion (at least top-k)",
     )
+    parser.add_argument("--rerank", action="store_true", help="Score fused hybrid passages with Solar")
     args = parser.parse_args()
     try:
         samples = read_samples(args.input)
         trials = run_trials(
             samples, [args.method], [args.query_mode], args.index_dir,
             strategy=args.strategy, top_k=args.top_k, candidate_k=args.candidate_k,
+            rerank=args.rerank,
         )
         write_responses(args.output, next(iter(trials.values())))
     except (ImportError, OSError, RuntimeError, ValueError) as error:

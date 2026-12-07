@@ -13,6 +13,7 @@ from common.solar_client import SolarClient
 from mmlu.data_loader import MMLU_INPUT, PROJECT_DIR, Sample, read_samples, write_csv
 from mmlu.error_analysis import ERROR_FIELDS, find_errors
 from mmlu.query_builder import QUERY_MODES, build_query
+from mmlu.reranker import RERANK_CANDIDATES, Reranking, rerank_passages
 from mmlu.retriever import FUSION_CANDIDATES, INDEX_DIR, RETRIEVAL_METHODS, TOP_K, Passage, WikiRetriever
 
 
@@ -21,7 +22,7 @@ METHODS = (LLM_ONLY, *RETRIEVAL_METHODS)
 RESULTS_DIR = PROJECT_DIR / "results"
 SCORE_FIELDS = (
     "method", "query_mode", "questions", "correct", "accuracy_pct", "invalid_responses",
-    "top_k", "candidate_k",
+    "top_k", "candidate_k", "reranker",
 )
 
 
@@ -38,15 +39,17 @@ class Trial:
     steps: tuple[ReasoningStep, ...] = ()
     top_k: int | None = None
     candidate_k: int | None = None
+    reranking: Reranking | None = None
 
     def log(self) -> dict:
         graded = self.generated is not None and self.expected is not None
         prediction = self.generated.choice if self.generated is not None else None
-        return {
+        rerank_calls = int(self.reranking is not None and self.reranking.raw_response is not None)
+        record = {
             "question_id": self.question_id,
             "method": self.method,
             "strategy": self.strategy,
-            "llm_calls": len(self.steps),
+            "llm_calls": len(self.steps) + rerank_calls,
             "reasoning_steps": [step.log() for step in self.steps],
             "query_mode": self.query_mode,
             "query": self.query,
@@ -59,6 +62,9 @@ class Trial:
             "answer": self.expected if graded else None,
             "is_correct": prediction == self.expected if graded else None,
         }
+        if self.reranking is not None:
+            record["reranking"] = self.reranking.log()
+        return record
 
 
 def run_trials(
@@ -71,6 +77,7 @@ def run_trials(
     strategy: str = "single",
     top_k: int = TOP_K,
     candidate_k: int = FUSION_CANDIDATES,
+    rerank: bool = False,
 ) -> dict[tuple[str, str], list[Trial]]:
     if top_k < 1 or candidate_k < 1:
         raise ValueError("top_k and candidate_k must be positive.")
@@ -84,6 +91,13 @@ def run_trials(
         raise ValueError(f"Unknown reasoning strategy: {strategy}")
     if retrieval_only and strategy != "single":
         raise ValueError("Reasoning strategies require answer generation.")
+    if rerank and "hybrid" not in search_methods:
+        raise ValueError("--rerank requires hybrid retrieval.")
+    if rerank and top_k > RERANK_CANDIDATES:
+        raise ValueError(f"--top-k must be at most {RERANK_CANDIDATES} with --rerank.")
+    if rerank and strategy in ("self-consistency", "self-refine"):
+        raise ValueError("Solar reranking with this strategy exceeds the five-call budget.")
+    search_k = max(top_k, min(RERANK_CANDIDATES, candidate_k)) if rerank else top_k
     index_methods = list(search_methods)
     if strategy == "critic" and "bm25" not in index_methods:
         index_methods.append("bm25")
@@ -95,11 +109,9 @@ def run_trials(
 
     verification_search = verify if strategy == "critic" else None
     uses_vectors = "faiss" in search_methods or "hybrid" in search_methods
-    answer_client = None if retrieval_only else SolarClient()
-    embed_query = None
-    if uses_vectors:
-        embedding_client = answer_client if answer_client is not None else SolarClient()
-        embed_query = embedding_client.embed_query
+    client = SolarClient() if not retrieval_only or uses_vectors else None
+    answer_client = client if not retrieval_only else None
+    embed_query = client.embed_query if uses_vectors and client is not None else None
 
     trials: dict[tuple[str, str], list[Trial]] = {}
     if LLM_ONLY in methods:
@@ -121,10 +133,16 @@ def run_trials(
                 continue
             for mode in modes:
                 query = build_query(question, mode)
-                passages_by_method = retriever.search(
-                    query, search_methods, k=top_k, candidate_k=candidate_k, embed_query=embed_query,
+                candidates_by_method = retriever.search(
+                    query, search_methods, k=search_k, candidate_k=candidate_k, embed_query=embed_query,
                 )
-                for method, passages in passages_by_method.items():
+                for method, candidates in candidates_by_method.items():
+                    reranking = None
+                    passages: Sequence[Passage] = candidates[:top_k]
+                    if rerank and method == "hybrid":
+                        assert client is not None
+                        reranking = rerank_passages(client, question.text, candidates)
+                        passages = reranking.select(top_k)
                     answer, steps = (
                         solve(answer_client, question, passages, strategy, verification_search)
                         if answer_client is not None else (None, ())
@@ -134,6 +152,7 @@ def run_trials(
                             question_id, method, mode, query, passages, answer, sample.answer,
                             strategy, steps, top_k=top_k,
                             candidate_k=candidate_k if method == "hybrid" else None,
+                            reranking=reranking,
                         )
                     )
         except (RuntimeError, ValueError) as error:
@@ -179,6 +198,7 @@ def write_results(
                     "invalid_responses": sum(log["prediction"] is None for log in run_logs),
                     "top_k": group[0].top_k,
                     "candidate_k": group[0].candidate_k,
+                    "reranker": "solar" if group[0].reranking is not None else "none",
                 }
             )
             write_responses(staging_dir / f"responses_{method}_{mode}.csv", group)
@@ -214,6 +234,7 @@ def main() -> None:
         "--candidate-k", type=int, default=FUSION_CANDIDATES,
         help="Candidates per engine for hybrid fusion (at least top-k)",
     )
+    parser.add_argument("--rerank", action="store_true", help="Score fused hybrid passages with Solar")
     args = parser.parse_args()
     default_directory = RESULTS_DIR / "retrieval" if args.retrieval_only else RESULTS_DIR
     output_dir = args.output_dir or default_directory
@@ -223,6 +244,7 @@ def main() -> None:
         trials = run_trials(
             samples, args.methods, args.query_modes, args.index_dir,
             retrieval_only=args.retrieval_only, strategy=args.strategy, top_k=args.top_k, candidate_k=args.candidate_k,
+            rerank=args.rerank,
         )
         write_results(output_dir, trials, retrieval_only=args.retrieval_only)
     except (ImportError, OSError, RuntimeError, ValueError) as error:
