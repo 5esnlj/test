@@ -26,11 +26,14 @@ BARE_TAG = re.compile(r"\[ANSWER\]:[ \t]*([A-J])")
 class GeneratedAnswer:
     raw_response: str
     choice: str | None
+    parse_error: str | None = None
 
     @property
     def format_error(self) -> str | None:
         if self.choice is not None:
             return None
+        if self.parse_error is not None:
+            return self.parse_error
         return "invalid_answer_tag" if "[ANSWER]" in self.raw_response else "missing_answer_tag"
 
     @property

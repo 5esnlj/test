@@ -118,7 +118,7 @@ python -m mmlu.evaluate_mmlu --methods bm25 --index-dir wiki_index/balanced_buil
 | `critic` | 최초 답변의 선택지 텍스트를 질문과 합쳐 팀 위키 인덱스에서 BM25 검증 검색을 한다. 새로 조회한 근거를 검토한 뒤 답변을 수정한다. | 3 |
 | `self-refine` | 최초 답변을 만든 뒤, 추가 검색 없이 현재 답변에 대한 피드백과 수정 과정을 두 차례 수행한다. | 5 |
 
-모든 생성 호출은 과제 지정 Solar Mini 4와 동일한 출력 한도(256 토큰)를 사용한다. CRITIC과 Self-Refine은 수정본의 답안 태그가 유효하지 않으면 마지막 유효한 답을 유지한다. CRITIC 검증은 로컬 인덱스를 사용하므로 BM25가 있는 인덱스 경로가 필요하다.
+위 네 전략의 생성 호출은 과제 지정 Solar Mini 4와 동일한 출력 한도(256 토큰)를 사용한다. CRITIC과 Self-Refine은 수정본의 답안 태그가 유효하지 않으면 마지막 유효한 답을 유지한다. CRITIC 검증은 로컬 인덱스를 사용하므로 BM25가 있는 인덱스 경로가 필요하다.
 
 `RAG_Project`에서 `UPSTAGE_API_KEY`를 설정하고 아래 명령을 실행한다. `balanced_build`는 위의 인덱스 생성 절차로 미리 만든다.
 
@@ -134,6 +134,30 @@ done
 전략별 `experiment_results.csv`에서 정확도를 확인한다. `retrieval_logs.jsonl`의 `llm_calls`와 `reasoning_steps`에는 투표 후보, 피드백, 수정 응답, CRITIC의 검증 검색어와 근거가 기록된다. 제출용 `run.py`에도 동일한 `--strategy` 옵션을 사용할 수 있다.
 
 참고 논문 · [Self-Consistency](https://arxiv.org/abs/2203.11171) · [CRITIC](https://proceedings.iclr.cc/paper_files/paper/2024/hash/fef126561bbf9d4467dbb8d27334b8fe-Abstract-Conference.html) · [Self-Refine](https://arxiv.org/abs/2303.17651)
+
+## 단계별 풀이 검증
+
+같은 검색 결과를 사용해 Solar Mini 4가 문제 조건, 관련 지식, 적용, 선택지 비교, 결론을 짧은 문장 다섯 개로 작성합니다. `process-verify`는 별도 호출에서 각 단계를 `PASS`, `UNCERTAIN`, `FAIL`로 평가합니다. 최종 답에 영향을 주는 `FAIL`이 있으면 같은 근거로 풀이를 한 번 수정합니다. 검증이나 수정 응답의 구조가 유효하지 않으면 유효한 초기 답을 사용합니다.
+
+| 전략 | 생성 호출 횟수 |
+| --- | ---: |
+| `single` | 기존 풀이 1회 |
+| `stepwise` | 구조화된 풀이 1회 |
+| `stepwise-review` | 구조화된 풀이와 전체 재검토 2회 |
+| `process-verify` | 구조화된 풀이와 단계별 검증 2회, 오류 수정 시 3회 |
+
+단계별 전략의 풀이·수정 출력 한도는 호출당 640토큰이며, 단계별 검증은 768토큰입니다. 같은 인덱스와 검색 설정으로 아래 네 전략을 비교합니다.
+
+```powershell
+foreach ($strategy in "single", "stepwise", "stepwise-review", "process-verify") {
+    python -m mmlu.evaluate_mmlu --methods hybrid --query-modes question --index-dir wiki_index/full_build --strategy $strategy --output-dir "results/process_verification/$strategy"
+    if ($LASTEXITCODE -ne 0) { break }
+}
+```
+
+초기·최종 정답률과 오답 수정·정답 훼손 건수는 `process_verification_metrics.csv`에 저장합니다. 교정률은 초기 오답 수, 훼손률은 초기 정답 수를 분모로 씁니다. 평균 토큰은 모든 호출의 사용량을 받은 문항을 대상으로 계산하며, 평균 소요 시간은 문항별 생성 API 호출 시간을 합산합니다. `retrieval_logs.jsonl`의 `reasoning_steps`에 단계별 판정, 근거 구절 ID, 원문 응답을 저장합니다. 제출용 `run.py`에도 같은 전략을 지정할 수 있습니다.
+
+참고 논문 · [Let's Verify Step by Step](https://arxiv.org/abs/2305.20050)
 
 ## 인덱스 연결 테스트
 
