@@ -30,35 +30,42 @@ class HybridRerankingTest(unittest.TestCase):
                 self.assertEqual(result.select(3), tuple(passages[:3]))
                 self.assertEqual(result.log()["fallback_reason"], "invalid_scores")
 
-    def test_reranks_the_fused_top_ten_and_sends_three_to_answer_generation(self):
+    def test_reranks_the_requested_window_and_sends_three_to_answer_generation(self):
         sample = read_samples(MMLU_INPUT, require_answers=True)[0]
-        client = Mock()
         index = faiss.read_index(str(INDEX_DIR / "wiki.faiss"))
-        client.embed_query.return_value = index.reconstruct(0).tolist()
-        with patch("mmlu.evaluate_mmlu.SolarClient", return_value=client):
-            baseline = run_trials(
-                [sample], ("hybrid",), ("question",), INDEX_DIR, candidate_k=20, retrieval_only=True,
-            )["hybrid", "question"][0]
-            client.complete.assert_not_called()
-            client.complete.side_effect = ['{"scores": [0,0,0,0,0,0,0,0,2,3]}', "[ANSWER]: (A)"]
-            trial = run_trials(
-                [sample], ("hybrid",), ("question",), INDEX_DIR, candidate_k=20, rerank=True,
-            )["hybrid", "question"][0]
+        for candidate_k, rerank_k in ((20, 10), (10, 5)):
+            client = Mock()
+            client.embed_query.return_value = index.reconstruct(0).tolist()
+            with self.subTest(candidate_k=candidate_k, rerank_k=rerank_k), patch(
+                "mmlu.evaluate_mmlu.SolarClient", return_value=client,
+            ):
+                baseline = run_trials(
+                    [sample], ("hybrid",), ("question",), INDEX_DIR, candidate_k=candidate_k, retrieval_only=True,
+                )["hybrid", "question"][0]
+                client.complete.assert_not_called()
+                scores = [0] * (rerank_k - 2) + [2, 3]
+                client.complete.side_effect = [json.dumps({"scores": scores}), "[ANSWER]: (A)"]
+                trial = run_trials(
+                    [sample], ("hybrid",), ("question",), INDEX_DIR,
+                    candidate_k=candidate_k, rerank=True, rerank_k=rerank_k,
+                )["hybrid", "question"][0]
 
-        log = trial.log()
-        original = log["reranking"]["candidates"]
-        self.assertEqual(len(original), 10)
-        self.assertEqual([p["chunk_id"] for p in original[:3]], [p.chunk_id for p in baseline.passages])
-        self.assertEqual([p.chunk_id for p in trial.passages],
-                         [original[i]["chunk_id"] for i in (9, 8, 0)])
-        self.assertEqual(log["llm_calls"], 2)
-        self.assertEqual(client.complete.call_count, 2)
-        rerank_prompt = json.loads(client.complete.call_args_list[0].args[1])
-        self.assertEqual(rerank_prompt["question"], sample.question.text)
-        self.assertEqual(len(rerank_prompt["passages"]), 10)
-        answer_prompt = client.complete.call_args_list[1].args[1]
-        self.assertIn(trial.passages[0].text, answer_prompt)
-        self.assertNotIn("\n[4] ", answer_prompt)
+                log = trial.log()
+                original = log["reranking"]["candidates"]
+                self.assertEqual(log["candidate_k"], candidate_k)
+                self.assertEqual(log["rerank_k"], rerank_k)
+                self.assertEqual(len(original), rerank_k)
+                self.assertEqual([p["chunk_id"] for p in original[:3]], [p.chunk_id for p in baseline.passages])
+                self.assertEqual([p.chunk_id for p in trial.passages],
+                                 [original[i]["chunk_id"] for i in (-1, -2, 0)])
+                self.assertEqual(log["llm_calls"], 2)
+                self.assertEqual(client.complete.call_count, 2)
+                rerank_prompt = json.loads(client.complete.call_args_list[0].args[1])
+                self.assertEqual(rerank_prompt["question"], sample.question.text)
+                self.assertEqual(len(rerank_prompt["passages"]), rerank_k)
+                answer_prompt = client.complete.call_args_list[1].args[1]
+                self.assertIn(trial.passages[0].text, answer_prompt)
+                self.assertNotIn("\n[4] ", answer_prompt)
 
     def test_five_call_strategies_reject_additional_reranking(self):
         for strategy in ("self-consistency", "self-refine"):

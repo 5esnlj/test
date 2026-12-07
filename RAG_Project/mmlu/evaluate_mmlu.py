@@ -22,7 +22,7 @@ METHODS = (LLM_ONLY, *RETRIEVAL_METHODS)
 RESULTS_DIR = PROJECT_DIR / "results"
 SCORE_FIELDS = (
     "method", "query_mode", "questions", "correct", "accuracy_pct", "invalid_responses",
-    "top_k", "candidate_k", "reranker",
+    "top_k", "candidate_k", "reranker", "rerank_k",
 )
 
 
@@ -40,6 +40,7 @@ class Trial:
     top_k: int | None = None
     candidate_k: int | None = None
     reranking: Reranking | None = None
+    rerank_k: int | None = None
 
     def log(self) -> dict:
         graded = self.generated is not None and self.expected is not None
@@ -55,6 +56,7 @@ class Trial:
             "query": self.query,
             "top_k": self.top_k,
             "candidate_k": self.candidate_k,
+            "rerank_k": self.rerank_k,
             "passages": [asdict(passage) for passage in self.passages],
             "raw_response": self.generated.raw_response if self.generated is not None else None,
             "answer_format_error": self.generated.format_error if self.generated is not None else None,
@@ -78,6 +80,7 @@ def run_trials(
     top_k: int = TOP_K,
     candidate_k: int = FUSION_CANDIDATES,
     rerank: bool = False,
+    rerank_k: int = RERANK_CANDIDATES,
 ) -> dict[tuple[str, str], list[Trial]]:
     if top_k < 1 or candidate_k < 1:
         raise ValueError("top_k and candidate_k must be positive.")
@@ -93,11 +96,13 @@ def run_trials(
         raise ValueError("Reasoning strategies require answer generation.")
     if rerank and "hybrid" not in search_methods:
         raise ValueError("--rerank requires hybrid retrieval.")
-    if rerank and top_k > RERANK_CANDIDATES:
-        raise ValueError(f"--top-k must be at most {RERANK_CANDIDATES} with --rerank.")
+    if rerank_k < 1:
+        raise ValueError("--rerank-k must be positive.")
+    if rerank and top_k > rerank_k:
+        raise ValueError("--top-k must be at most --rerank-k with --rerank.")
     if rerank and strategy in ("self-consistency", "self-refine"):
         raise ValueError("Solar reranking with this strategy exceeds the five-call budget.")
-    search_k = max(top_k, min(RERANK_CANDIDATES, candidate_k)) if rerank else top_k
+    search_k = max(top_k, min(rerank_k, candidate_k)) if rerank else top_k
     index_methods = list(search_methods)
     if strategy == "critic" and "bm25" not in index_methods:
         index_methods.append("bm25")
@@ -153,6 +158,7 @@ def run_trials(
                             strategy, steps, top_k=top_k,
                             candidate_k=candidate_k if method == "hybrid" else None,
                             reranking=reranking,
+                            rerank_k=search_k if reranking is not None else None,
                         )
                     )
         except (RuntimeError, ValueError) as error:
@@ -199,6 +205,7 @@ def write_results(
                     "top_k": group[0].top_k,
                     "candidate_k": group[0].candidate_k,
                     "reranker": "solar" if group[0].reranking is not None else "none",
+                    "rerank_k": group[0].rerank_k,
                 }
             )
             write_responses(staging_dir / f"responses_{method}_{mode}.csv", group)
@@ -235,6 +242,8 @@ def main() -> None:
         help="Candidates per engine for hybrid fusion (at least top-k)",
     )
     parser.add_argument("--rerank", action="store_true", help="Score fused hybrid passages with Solar")
+    parser.add_argument("--rerank-k", type=int, default=RERANK_CANDIDATES,
+                        help="Maximum fused passages scored by Solar with --rerank")
     args = parser.parse_args()
     default_directory = RESULTS_DIR / "retrieval" if args.retrieval_only else RESULTS_DIR
     output_dir = args.output_dir or default_directory
@@ -244,7 +253,7 @@ def main() -> None:
         trials = run_trials(
             samples, args.methods, args.query_modes, args.index_dir,
             retrieval_only=args.retrieval_only, strategy=args.strategy, top_k=args.top_k, candidate_k=args.candidate_k,
-            rerank=args.rerank,
+            rerank=args.rerank, rerank_k=args.rerank_k,
         )
         write_results(output_dir, trials, retrieval_only=args.retrieval_only)
     except (ImportError, OSError, RuntimeError, ValueError) as error:

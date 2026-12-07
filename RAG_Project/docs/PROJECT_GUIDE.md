@@ -107,16 +107,16 @@ $scores | Format-Table top_k, method, candidate_k, correct, questions, accuracy_
 
 ## 실험 C · 하이브리드 후보 재정렬
 
-BM25와 FAISS에서 후보를 각각 20개 가져와 RRF로 합칩니다. Solar Mini 4가 RRF 상위 10개 구절을 보고, 질문 본문에 답하는 데 도움이 되는 정도를 0~3점으로 매깁니다. 가장 높은 3개를 답변에 전달하며, 동점은 RRF 순서대로 처리합니다. 점수 응답 형식이 잘못되면 RRF 순서를 사용합니다.
+BM25와 FAISS에서 후보를 각각 10개 가져와 RRF로 합칩니다. Solar Mini 4가 RRF 상위 5개 구절을 보고, 질문 본문에 답하는 데 도움이 되는 정도를 0~3점으로 매깁니다. 가장 높은 3개를 답변에 전달하며, 동점은 RRF 순서대로 처리합니다. 점수 응답 형식이 잘못되면 RRF 순서를 사용합니다.
 
-`RAG_Project`의 PowerShell에서 실험 B의 후보 20개 조건과 같은 인덱스, 문항, 검색어, 답변 전략을 사용합니다.
+`RAG_Project`의 PowerShell에서 실험 B의 후보 10개 조건과 같은 인덱스, 문항, 검색어, 답변 전략을 사용합니다.
 
 ```powershell
-python -m mmlu.evaluate_mmlu --methods hybrid --query-modes question --strategy single --top-k 3 --candidate-k 20 --index-dir wiki_index/balanced_build --rerank --output-dir results/topk_c/rerank
-Import-Csv results/topk_c/rerank/experiment_results.csv | Format-Table reranker, candidate_k, top_k, correct, questions, accuracy_pct
+python -m mmlu.evaluate_mmlu --methods hybrid --query-modes question --strategy single --top-k 3 --candidate-k 10 --index-dir wiki_index/balanced_build --rerank --rerank-k 5 --output-dir results/topk_c/c10_r5
+Import-Csv results/topk_c/c10_r5/experiment_results.csv | Format-Table reranker, candidate_k, rerank_k, top_k, correct, questions, accuracy_pct
 ```
 
-`retrieval_logs.jsonl`의 `reranking.candidates`에는 각 후보의 원래 RRF 순위, 본문, 관련성 점수가 들어 있습니다. `passages`는 재정렬 후 실제 전달된 세 구절입니다. `single` 조건에서 생성 API는 문항당 재정렬 1회와 답변 1회 호출합니다. `--retrieval-only`를 추가하면 재정렬까지 수행한 로그를 볼 수 있습니다. 제출용 `run.py`에서도 `--method hybrid --rerank`를 지정할 수 있습니다.
+`retrieval_logs.jsonl`의 `reranking.candidates`에는 각 후보의 원래 RRF 순위, 본문, 관련성 점수가 들어 있습니다. `passages`는 재정렬 후 실제 전달된 세 구절입니다. `single` 조건에서 생성 API는 문항당 재정렬 1회와 답변 1회 호출합니다. `--retrieval-only`를 추가하면 재정렬까지 수행한 로그를 볼 수 있습니다. 제출용 `run.py`에서도 `--method hybrid --rerank --rerank-k 5`를 지정할 수 있습니다. 기존 후보 20개 실험은 `--candidate-k 20 --rerank-k 10`으로 다시 실행할 수 있습니다.
 
 ## 위키 자료 균형 확장
 
