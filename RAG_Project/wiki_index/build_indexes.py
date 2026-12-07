@@ -2,6 +2,7 @@
 
 import argparse
 from collections import Counter, defaultdict
+from collections.abc import Iterator
 import hashlib
 import json
 import math
@@ -17,13 +18,25 @@ PASSAGE_MODEL = "solar-embedding-2-passage"
 QUERY_MODEL = "solar-embedding-2-query"
 EMBEDDINGS_URL = "https://api.upstage.ai/v1/embeddings"
 BATCH_SIZE = 32
+CHUNK_DEFAULTS = {"legacy": (1500, 150), "paragraph": (800, 100)}
+
+_PARAGRAPH = re.compile(r"\S.*?(?=\r?\n[^\S\r\n]*\r?\n|\Z)", re.DOTALL)
+_SENTENCE_END = re.compile(r"""[.!?]["'”’)\]]*(?=\s|$)""")
+_NONSPACE = re.compile(r"\S")
+_SPACE = re.compile(r"\s+")
 
 
 def tokenize(text):
     return re.findall(r"[^\W_]+", text.casefold())
 
 
+def _validate_chunk_limits(size: int, overlap: int) -> None:
+    if size < 1 or not 0 <= overlap < size:
+        raise ValueError("Chunk size must be positive and overlap must be between 0 and size - 1.")
+
+
 def split_text(text, size=1500, overlap=150):
+    _validate_chunk_limits(size, overlap)
     start = 0
     while start < len(text):
         end = min(start + size, len(text))
@@ -39,23 +52,108 @@ def split_text(text, size=1500, overlap=150):
             yield chunk
         if end == len(text):
             break
-        start = end - overlap
+        start = max(start + 1, end - overlap)
 
 
-def load_chunks(source):
+def _paragraph_units(text: str, size: int) -> Iterator[tuple[int, int]]:
+    """Yield complete paragraphs, splitting oversized ones at sentence or word boundaries."""
+    for paragraph in _PARAGRAPH.finditer(text):
+        start = paragraph.start()
+        end = start + len(paragraph[0].rstrip())
+        while end - start > size:
+            limit = start + size
+            # Inspect the next character so punctuation at the limit can end a sentence.
+            sentence_end = max(
+                (match.end() for match in _SENTENCE_END.finditer(text, start, limit + 1)
+                 if match.end() <= limit),
+                default=None,
+            )
+            cut = sentence_end if sentence_end is not None else max(
+                (match.start() for match in _SPACE.finditer(text, start, limit + 1)),
+                default=limit,
+            )
+            yield start, start + len(text[start:cut].rstrip())
+            next_word = _NONSPACE.search(text, cut, end)
+            start = next_word.start() if next_word is not None else end
+        if start < end:
+            yield start, end
+
+
+def _overlap_start(
+    text: str, previous: tuple[int, int], following: tuple[int, int], size: int, overlap: int
+) -> int:
+    previous_start, previous_end = previous
+    next_start, next_end = following
+    earliest = max(previous_start + 1, previous_end - overlap, next_end - size)
+    if earliest >= previous_end:
+        return next_start
+
+    # Prefer a complete trailing sentence when one fits before the next unit.
+    for boundary in _SENTENCE_END.finditer(text, previous_start, previous_end):
+        word = _NONSPACE.search(text, boundary.end(), previous_end)
+        if word is not None and word.start() >= earliest:
+            return word.start()
+
+    if not text[earliest - 1].isspace() and not text[earliest].isspace():
+        space = _SPACE.search(text, earliest, previous_end)
+        if space is None:
+            return next_start
+        earliest = space.end()
+    word = _NONSPACE.search(text, earliest, previous_end)
+    return word.start() if word is not None else next_start
+
+
+def split_paragraphs(text: str, size: int = 800, overlap: int = 100) -> Iterator[tuple[int, int]]:
+    """Yield half-open character offsets for paragraph-aware chunks."""
+    _validate_chunk_limits(size, overlap)
+    units = _paragraph_units(text, size)
+    first = next(units, None)
+    if first is None:
+        return
+    start, end = first
+    for unit in units:
+        if unit[1] - start > size:
+            yield start, end
+            start = _overlap_start(text, (start, end), unit, size, overlap)
+        end = unit[1]
+    yield start, end
+
+
+def load_chunks(
+    source: Path, *, chunk_mode: str = "legacy", chunk_size: int | None = None,
+    chunk_overlap: int | None = None,
+):
+    if chunk_mode not in CHUNK_DEFAULTS:
+        raise ValueError(f"Unknown chunk mode: {chunk_mode}")
+    default_size, default_overlap = CHUNK_DEFAULTS[chunk_mode]
+    size = default_size if chunk_size is None else chunk_size
+    overlap = default_overlap if chunk_overlap is None else chunk_overlap
+    suffix = ""
+    if chunk_mode != "legacy" or (size, overlap) != CHUNK_DEFAULTS["legacy"]:
+        suffix = f"-{chunk_mode}-{size}-{overlap}"
+
     chunks = {}
     for line in source.read_text(encoding="utf-8").splitlines():
         if not line.strip():
             continue
         doc = json.loads(line)
-        for number, text in enumerate(split_text(doc["text"])):
-            chunk_id = f'wiki-{doc["page_id"]}-{number:04d}'
+        text = doc["text"]
+        if chunk_mode == "paragraph":
+            parts = (
+                (text[start:end], {"start_char": start, "end_char": end})
+                for start, end in split_paragraphs(text, size, overlap)
+            )
+        else:
+            parts = ((chunk, {}) for chunk in split_text(text, size, overlap))
+        for number, (chunk_text, offsets) in enumerate(parts):
+            chunk_id = f'wiki-{doc["page_id"]}{suffix}-{number:04d}'
             if chunk_id in chunks:
                 raise ValueError(f"Duplicate chunk ID {chunk_id}")
             chunks[chunk_id] = {
-                "chunk_id": chunk_id, "page_id": doc["page_id"], "text": text,
+                "chunk_id": chunk_id, "page_id": doc["page_id"], "text": chunk_text,
                 "title": doc["title"], "url": doc["url"], "domain": doc["domain"],
                 "retrieved_at": doc["retrieved_at"],
+                **offsets,
             }
     if not chunks:
         raise ValueError("No chunks found")
@@ -169,6 +267,12 @@ def main():
     parser.add_argument("--input", type=Path, required=True)
     parser.add_argument("--output-dir", type=Path, required=True)
     parser.add_argument("--bm25-only", action="store_true")
+    parser.add_argument(
+        "--chunk-mode", choices=CHUNK_DEFAULTS, default="legacy",
+        help="legacy uses 1500/150 characters and paragraph uses 800/100",
+    )
+    parser.add_argument("--chunk-size", type=int, help="Override the maximum chunk size in characters")
+    parser.add_argument("--chunk-overlap", type=int, help="Override the maximum overlap in characters")
     args = parser.parse_args()
     key = os.getenv("UPSTAGE_API_KEY")
     if not args.bm25_only and not key:
@@ -177,7 +281,12 @@ def main():
     if output.exists() and (not output.is_dir() or any(output.iterdir())):
         parser.error("Use a new or empty output directory")
     output.parent.mkdir(parents=True, exist_ok=True)
-    chunks = load_chunks(args.input)
+    try:
+        chunks = load_chunks(
+            args.input, chunk_mode=args.chunk_mode, chunk_size=args.chunk_size, chunk_overlap=args.chunk_overlap,
+        )
+    except ValueError as error:
+        parser.error(str(error))
     with tempfile.TemporaryDirectory(dir=output.parent) as temp:
         staging = Path(temp) / "index"
         staging.mkdir()
