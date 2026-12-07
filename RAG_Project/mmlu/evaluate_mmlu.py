@@ -13,14 +13,15 @@ from common.solar_client import SolarClient
 from mmlu.data_loader import MMLU_INPUT, PROJECT_DIR, Sample, read_samples, write_csv
 from mmlu.error_analysis import ERROR_FIELDS, find_errors
 from mmlu.query_builder import QUERY_MODES, build_query
-from mmlu.retriever import INDEX_DIR, RETRIEVAL_METHODS, Passage, WikiRetriever
+from mmlu.retriever import FUSION_CANDIDATES, INDEX_DIR, RETRIEVAL_METHODS, TOP_K, Passage, WikiRetriever
 
 
 LLM_ONLY = "llm-only"
 METHODS = (LLM_ONLY, *RETRIEVAL_METHODS)
 RESULTS_DIR = PROJECT_DIR / "results"
 SCORE_FIELDS = (
-    "method", "query_mode", "questions", "correct", "accuracy_pct", "invalid_responses"
+    "method", "query_mode", "questions", "correct", "accuracy_pct", "invalid_responses",
+    "top_k", "candidate_k",
 )
 
 
@@ -35,6 +36,8 @@ class Trial:
     expected: str | None
     strategy: str = "single"
     steps: tuple[ReasoningStep, ...] = ()
+    top_k: int | None = None
+    candidate_k: int | None = None
 
     def log(self) -> dict:
         graded = self.generated is not None and self.expected is not None
@@ -47,6 +50,8 @@ class Trial:
             "reasoning_steps": [step.log() for step in self.steps],
             "query_mode": self.query_mode,
             "query": self.query,
+            "top_k": self.top_k,
+            "candidate_k": self.candidate_k,
             "passages": [asdict(passage) for passage in self.passages],
             "raw_response": self.generated.raw_response if self.generated is not None else None,
             "answer_format_error": self.generated.format_error if self.generated is not None else None,
@@ -64,7 +69,11 @@ def run_trials(
     *,
     retrieval_only: bool = False,
     strategy: str = "single",
+    top_k: int = TOP_K,
+    candidate_k: int = FUSION_CANDIDATES,
 ) -> dict[tuple[str, str], list[Trial]]:
+    if top_k < 1 or candidate_k < 1:
+        raise ValueError("top_k and candidate_k must be positive.")
     methods = tuple(dict.fromkeys(methods))
     modes = tuple(dict.fromkeys(query_modes))
     if retrieval_only and LLM_ONLY in methods:
@@ -112,15 +121,20 @@ def run_trials(
                 continue
             for mode in modes:
                 query = build_query(question, mode)
-                passages_by_method = retriever.search(query, search_methods, embed_query=embed_query)
+                passages_by_method = retriever.search(
+                    query, search_methods, k=top_k, candidate_k=candidate_k, embed_query=embed_query,
+                )
                 for method, passages in passages_by_method.items():
                     answer, steps = (
                         solve(answer_client, question, passages, strategy, verification_search)
                         if answer_client is not None else (None, ())
                     )
                     trials[method, mode].append(
-                        Trial(question_id, method, mode, query, passages, answer, sample.answer,
-                              strategy, steps)
+                        Trial(
+                            question_id, method, mode, query, passages, answer, sample.answer,
+                            strategy, steps, top_k=top_k,
+                            candidate_k=candidate_k if method == "hybrid" else None,
+                        )
                     )
         except (RuntimeError, ValueError) as error:
             raise RuntimeError(f"{question_id}: {error}") from None
@@ -163,6 +177,8 @@ def write_results(
                     "correct": correct,
                     "accuracy_pct": round(100 * correct / count, 2),
                     "invalid_responses": sum(log["prediction"] is None for log in run_logs),
+                    "top_k": group[0].top_k,
+                    "candidate_k": group[0].candidate_k,
                 }
             )
             write_responses(staging_dir / f"responses_{method}_{mode}.csv", group)
@@ -193,6 +209,11 @@ def main() -> None:
     parser.add_argument("--output-dir", type=Path)
     parser.add_argument("--retrieval-only", action="store_true")
     parser.add_argument("--strategy", choices=STRATEGIES, default="single")
+    parser.add_argument("--top-k", type=int, default=TOP_K, help="Maximum final passages per question")
+    parser.add_argument(
+        "--candidate-k", type=int, default=FUSION_CANDIDATES,
+        help="Candidates per engine for hybrid fusion (at least top-k)",
+    )
     args = parser.parse_args()
     default_directory = RESULTS_DIR / "retrieval" if args.retrieval_only else RESULTS_DIR
     output_dir = args.output_dir or default_directory
@@ -201,7 +222,7 @@ def main() -> None:
         samples = read_samples(args.input, require_answers=not args.retrieval_only)
         trials = run_trials(
             samples, args.methods, args.query_modes, args.index_dir,
-            retrieval_only=args.retrieval_only, strategy=args.strategy,
+            retrieval_only=args.retrieval_only, strategy=args.strategy, top_k=args.top_k, candidate_k=args.candidate_k,
         )
         write_results(output_dir, trials, retrieval_only=args.retrieval_only)
     except (ImportError, OSError, RuntimeError, ValueError) as error:

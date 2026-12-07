@@ -7,7 +7,7 @@ from common.reasoning_strategies import STRATEGIES
 from mmlu.data_loader import MMLU_INPUT, read_samples
 from mmlu.evaluate_mmlu import LLM_ONLY, METHODS, RESULTS_DIR, run_trials, write_responses
 from mmlu.query_builder import QUERY_MODES
-from mmlu.retriever import INDEX_DIR
+from mmlu.retriever import FUSION_CANDIDATES, INDEX_DIR, TOP_K
 
 
 def main() -> None:
@@ -18,11 +18,18 @@ def main() -> None:
     parser.add_argument("--query-mode", choices=QUERY_MODES, default="question")
     parser.add_argument("--index-dir", type=Path, default=INDEX_DIR)
     parser.add_argument("--strategy", choices=STRATEGIES, default="single")
+    parser.add_argument("--top-k", type=int, default=TOP_K, help="Maximum final passages per question")
+    parser.add_argument(
+        "--candidate-k", type=int, default=FUSION_CANDIDATES,
+        help="Candidates per engine for hybrid fusion (at least top-k)",
+    )
     args = parser.parse_args()
     try:
         samples = read_samples(args.input)
-        trials = run_trials(samples, [args.method], [args.query_mode], args.index_dir,
-                            strategy=args.strategy)
+        trials = run_trials(
+            samples, [args.method], [args.query_mode], args.index_dir,
+            strategy=args.strategy, top_k=args.top_k, candidate_k=args.candidate_k,
+        )
         write_responses(args.output, next(iter(trials.values())))
     except (ImportError, OSError, RuntimeError, ValueError) as error:
         parser.exit(1, f"{error}\n")
