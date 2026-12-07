@@ -69,6 +69,42 @@ python -m mmlu.evaluate_mmlu --methods llm-only bm25 faiss hybrid
 
 답변 생성에는 과제 지정 모델 `solar-mini4-260922`를 사용하고 조건별 문항당 한 번 호출합니다. 원래 문제와 전체 선택지를 각 조건에 전달하며, 정답 열은 채점에 사용합니다.
 
+## 실험 A · 답변에 전달하는 구절 수 비교
+
+기본 MMLU 25문항에서 `balanced_build`, `question`, `single`을 사용합니다. 하이브리드는 BM25와 FAISS에서 후보를 10개씩 가져와 RRF를 적용합니다. 같은 조건에서 최종 구절 수를 3, 5, 7로 바꾸고 세 검색 방식의 결과를 비교합니다.
+
+`--top-k`의 기본값은 3이며, `--candidate-k`의 기본값은 10입니다. 하이브리드 후보 깊이는 두 값 중 큰 값이며, BM25나 FAISS만 실행할 때는 `--top-k`가 검색 깊이입니다. 두 옵션은 제출용 `run.py`에도 적용할 수 있습니다.
+
+`UPSTAGE_API_KEY`를 설정하고 `RAG_Project`의 PowerShell에서 검색 결과를 먼저 확인합니다.
+
+```powershell
+foreach ($k in 3, 5, 7) {
+    python -m mmlu.evaluate_mmlu --methods bm25 faiss hybrid --query-modes question --strategy single --top-k $k --candidate-k 10 --index-dir wiki_index/balanced_build --retrieval-only --output-dir "results/topk_a/retrieval_k$k"
+    if ($LASTEXITCODE -ne 0) { throw "Top-$k retrieval failed" }
+}
+
+Get-Content results/topk_a/retrieval_k7/retrieval_logs.jsonl -Encoding UTF8 |
+    ForEach-Object { $_ | ConvertFrom-Json } |
+    Where-Object { $_.question_id -eq "row-0017" -and $_.method -eq "hybrid" } |
+    ForEach-Object { $_.passages | Where-Object { $_.rank -gt 3 } | Format-List rank, title, chunk_id, text }
+```
+
+이후 같은 설정으로 답변을 생성하고 정확도 9개 조건을 확인합니다.
+
+```powershell
+foreach ($k in 3, 5, 7) {
+    python -m mmlu.evaluate_mmlu --methods bm25 faiss hybrid --query-modes question --strategy single --top-k $k --candidate-k 10 --index-dir wiki_index/balanced_build --output-dir "results/topk_a/k$k"
+    if ($LASTEXITCODE -ne 0) { throw "Top-$k evaluation failed" }
+}
+
+$scores = foreach ($k in 3, 5, 7) {
+    Import-Csv "results/topk_a/k$k/experiment_results.csv"
+}
+$scores | Format-Table top_k, method, candidate_k, correct, questions, accuracy_pct
+```
+
+각 폴더의 `retrieval_logs.jsonl`에서 문항 ID별 최종 구절과 응답을 비교할 수 있습니다. `candidate_k`는 하이브리드에 지정한 후보 수를 기록합니다.
+
 ## 위키 자료 균형 확장
 
 위키 자료와 인덱스는 다음 위치에서 관리한다.

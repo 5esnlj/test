@@ -163,13 +163,17 @@ class WikiRetriever:
         methods: Sequence[str],
         *,
         k: int = TOP_K,
+        candidate_k: int = FUSION_CANDIDATES,
         embed_query: EmbedQuery | None = None,
     ) -> dict[str, list[Passage]]:
+        """Return up to k passages per method, fusing at least candidate_k ranks per engine."""
         if not methods or not set(methods).issubset(self._methods):
             raise ValueError("Each search method must be loaded before searching.")
         if k < 1:
             raise ValueError("k must be positive.")
-        count = max(k, FUSION_CANDIDATES) if "hybrid" in methods else k
+        if candidate_k < 1:
+            raise ValueError("candidate_k must be positive.")
+        count = max(k, candidate_k) if "hybrid" in methods else k
         rankings: dict[str, list[Candidate]] = {}
         if _needs_bm25(methods):
             rankings["bm25"] = [

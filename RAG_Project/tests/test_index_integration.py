@@ -6,13 +6,14 @@ import sys
 import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from unittest.mock import Mock, patch
 
 import faiss
 
 from mmlu.data_loader import MMLU_INPUT, PROJECT_DIR, read_samples
 from mmlu.evaluate_mmlu import run_trials
 from mmlu.query_builder import QUERY_MODES
-from mmlu.retriever import INDEX_DIR, RETRIEVAL_METHODS, RRF_CONSTANT, WikiRetriever
+from mmlu.retriever import FUSION_CANDIDATES, INDEX_DIR, RETRIEVAL_METHODS, RRF_CONSTANT, TOP_K, WikiRetriever
 
 
 class IndexIntegrationTest(unittest.TestCase):
@@ -22,7 +23,8 @@ class IndexIntegrationTest(unittest.TestCase):
                 [
                     sys.executable, str(Path(PROJECT_DIR.name) / "evaluate_mmlu.py"),
                     "--methods", "bm25", "--retrieval-only",
-                    "--query-modes", "question", "--output-dir", output_dir,
+                    "--query-modes", "question", "--top-k", "5", "--candidate-k", "10",
+                    "--output-dir", output_dir,
                 ],
                 cwd=PROJECT_DIR.parent,
                 capture_output=True,
@@ -30,7 +32,12 @@ class IndexIntegrationTest(unittest.TestCase):
             )
             self.assertEqual(completed.returncode, 0, completed.stderr)
             with (Path(output_dir) / "retrieval_logs.jsonl").open(encoding="utf-8") as logs:
-                self.assertEqual(sum(1 for _ in logs), 25)
+                records = [json.loads(line) for line in logs]
+            self.assertEqual(len(records), 25)
+            for record in records:
+                self.assertEqual(record["top_k"], 5)
+                self.assertIsNone(record["candidate_k"])
+                self.assertEqual([p["rank"] for p in record["passages"]], [1, 2, 3, 4, 5])
 
     def test_bm25_retrieves_passages_for_the_default_mmlu_set(self):
         samples = read_samples(MMLU_INPUT)
@@ -70,3 +77,53 @@ class IndexIntegrationTest(unittest.TestCase):
 
         self.assertAlmostEqual(results["faiss"][0].score, 1.0, places=5)
         self.assertAlmostEqual(results["hybrid"][0].score, 2 / (RRF_CONSTANT + 1))
+
+    def test_fixed_candidate_pool_keeps_top_k_passages_as_prefixes(self):
+        retriever = WikiRetriever(INDEX_DIR, RETRIEVAL_METHODS)
+        index = faiss.read_index(str(INDEX_DIR / "wiki.faiss"))
+        vector = index.reconstruct(0).tolist()
+        query = "Legal positivism"
+        largest = retriever.search(
+            query, RETRIEVAL_METHODS, k=7, candidate_k=FUSION_CANDIDATES, embed_query=lambda _: vector,
+        )
+        for method, passages in largest.items():
+            self.assertEqual([p.rank for p in passages], list(range(1, 8)), method)
+        for k in (3, 5):
+            limited = retriever.search(
+                query, RETRIEVAL_METHODS, k=k, candidate_k=FUSION_CANDIDATES, embed_query=lambda _: vector,
+            )
+            self.assertEqual(limited, {method: passages[:k] for method, passages in largest.items()})
+
+    def test_candidate_k_controls_shared_hybrid_depth(self):
+        retriever = WikiRetriever(INDEX_DIR, RETRIEVAL_METHODS)
+        index = faiss.read_index(str(INDEX_DIR / "wiki.faiss"))
+        vector = index.reconstruct(0).tolist()
+        with (
+            patch.object(retriever, "_search_bm25", wraps=retriever._search_bm25) as bm25,
+            patch.object(retriever, "_vector_candidates", wraps=retriever._vector_candidates) as faiss_search,
+        ):
+            for methods, k, candidate_k, depth in (
+                (("bm25", "faiss"), 3, 20, 3),
+                (RETRIEVAL_METHODS, 3, 20, 20),
+                (RETRIEVAL_METHODS, 7, 5, 7),
+            ):
+                with self.subTest(methods=methods, k=k, candidate_k=candidate_k):
+                    passages = retriever.search(
+                        "Legal positivism", methods, k=k, candidate_k=candidate_k, embed_query=lambda _: vector,
+                    )
+                    self.assertEqual(bm25.call_args.kwargs["k"], depth)
+                    self.assertEqual(faiss_search.call_args.args[2], depth)
+                    self.assertTrue(all(len(result) == k for result in passages.values()))
+
+    def test_critic_still_verifies_with_three_passages(self):
+        sample = next(
+            sample for sample in read_samples(MMLU_INPUT, require_answers=True)
+            if sample.question.question_id == "row-0025"
+        )
+        client = Mock()
+        client.complete.side_effect = ["[ANSWER]: (A)", "Feedback", "[ANSWER]: (B)"]
+        with patch("mmlu.evaluate_mmlu.SolarClient", return_value=client):
+            trials = run_trials([sample], ("bm25",), ("question",), INDEX_DIR, strategy="critic", top_k=7)
+        trial = trials["bm25", "question"][0]
+        self.assertEqual(len(trial.passages), 7)
+        self.assertEqual(len(trial.steps[1].verification_passages), TOP_K)
